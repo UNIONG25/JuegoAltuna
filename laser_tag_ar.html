@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AR Tactical Shooter - Web</title>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body { background: #000; color: #fff; font-family: system-ui, sans-serif; overflow: hidden; height: 100dvh; width: 100vw; }
+    
+    #video, #overlay {
+      position: fixed; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover;
+    }
+    #overlay { pointer-events: none; z-index: 2; }
+
+    /* Mira central */
+    #crosshair {
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 44px; height: 44px; z-index: 3; pointer-events: none;
+    }
+    #crosshair::before, #crosshair::after {
+      content: ""; position: absolute; background: #00ff88;
+    }
+    #crosshair::before { top: 50%; left: 0; width: 100%; height: 2px; transform: translateY(-50%); }
+    #crosshair::after { left: 50%; top: 0; height: 100%; width: 2px; transform: translateX(-50%); }
+    #crosshair.hit { filter: drop-shadow(0 0 8px #ff2e4c); }
+    #crosshair.hit::before, #crosshair.hit::after { background: #ff2e4c; }
+
+    /* HUD */
+    .hud {
+      position: fixed; top: 12px; left: 12px; right: 12px; z-index: 4;
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;
+      pointer-events: none;
+    }
+    .panel {
+      background: rgba(10, 14, 22, 0.72); border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 10px; padding: 8px 12px; font-size: 13px; backdrop-filter: blur(4px);
+    }
+    .hp-bar {
+      width: 120px; height: 10px; background: #333; border-radius: 5px; overflow: hidden; margin-top: 4px;
+    }
+    .hp-fill { height: 100%; background: #00ff88; width: 100%; transition: width 0.2s, background 0.2s; }
+
+    #toast {
+      position: fixed; top: 28%; left: 50%; transform: translateX(-50%);
+      z-index: 5; font-size: 20px; font-weight: 800; text-shadow: 0 2px 10px #000;
+      opacity: 0; transition: opacity 0.2s; pointer-events: none;
+    }
+
+    /* Controles */
+    .controls {
+      position: fixed; bottom: 24px; left: 0; right: 0; z-index: 5;
+      display: flex; justify-content: center; gap: 16px; padding: 0 20px;
+    }
+    button {
+      border: none; border-radius: 50px; font-weight: 700; font-size: 16px;
+      padding: 16px 32px; cursor: pointer; touch-action: manipulation;
+    }
+    #btnFire {
+      background: radial-gradient(circle, #ff3b5c, #b80028); color: #fff;
+      width: 110px; height: 110px; border-radius: 50%; font-size: 15px;
+      border: 4px solid rgba(255,255,255,0.7); box-shadow: 0 0 20px rgba(255,59,92,0.5);
+    }
+    #btnFire:active { transform: scale(0.92); }
+    #btnStart { background: #00ff88; color: #05160e; }
+    #btnReset { background: #334155; color: #fff; padding: 12px 18px; font-size: 13px; align-self: center; }
+
+    #flash {
+      position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 6;
+    }
+  </style>
+</head>
+<body>
+
+  <video id="video" playsinline autoplay muted></video>
+  <canvas id="overlay"></canvas>
+  <div id="crosshair"></div>
+  <div id="flash"></div>
+  <div id="toast"></div>
+
+  <div class="hud">
+    <div class="panel">
+      <div>ENEMIGO: <b id="statusText">VIVO</b></div>
+      <div class="hp-bar"><div class="hp-fill" id="enemyHpFill"></div></div>
+      <div style="margin-top:4px;font-size:12px;">HP: <span id="enemyHpText">100</span>/100</div>
+    </div>
+    <div class="panel" style="text-align:right;">
+      <div>Aciertos: <b id="hitsCount">0</b></div>
+      <div>Disparos: <b id="shotsCount">0</b></div>
+      <div style="font-size:11px;color:#94a3b8;" id="lastZone">Zona: -</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button id="btnStart">INICIAR CÁMARA</button>
+    <button id="btnFire" style="display:none;">DISPARAR</button>
+    <button id="btnReset" style="display:none;">REINICIAR</button>
+  </div>
+
+  <script>
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('overlay');
+    const ctx = canvas.getContext('2d');
+    const crosshair = document.getElementById('crosshair');
+    const toast = document.getElementById('toast');
+    const flash = document.getElementById('flash');
+
+    const btnStart = document.getElementById('btnStart');
+    const btnFire = document.getElementById('btnFire');
+    const btnReset = document.getElementById('btnReset');
+
+    let enemyHp = 100;
+    let shots = 0;
+    let hits = 0;
+    let lastLandmarks = null;
+    let audioCtx = null;
+
+    // --- Audio sintético (sin archivos externos) ---
+    function initAudio() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+
+    function playShotSound() {
+      initAudio();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(180, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(40, audioCtx.currentTime + 0.12);
+      gain.gain.setValueAtTime(0.35, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.12);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(); osc.stop(audioCtx.currentTime + 0.12);
+    }
+
+    function playHitSound(isKill) {
+      initAudio();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = isKill ? 'square' : 'triangle';
+      osc.frequency.setValueAtTime(isKill ? 900 : 1200, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(isKill ? 200 : 600, audioCtx.currentTime + (isKill ? 0.35 : 0.08));
+      gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + (isKill ? 0.35 : 0.08));
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(); osc.stop(audioCtx.currentTime + (isKill ? 0.35 : 0.08));
+    }
+
+    function showToast(msg, color = '#00ff88') {
+      toast.textContent = msg;
+      toast.style.color = color;
+      toast.style.opacity = '1';
+      setTimeout(() => toast.style.opacity = '0', 900);
+    }
+
+    // --- MediaPipe Pose ---
+    const pose = new Pose({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`
+    });
+    pose.setOptions({
+      modelComplexity: 0, // 0 = más rápido en celulares Android
+      smoothLandmarks: true,
+      minDetectionConfidence: 0.5,
+      minTrackingConfidence: 0.5
+    });
+
+    pose.onResults((results) => {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      lastLandmarks = results.poseLandmarks || null;
+      if (!lastLandmarks) return;
+
+      // Dibuja puntos clave sutiles
+      ctx.fillStyle = 'rgba(0, 255, 136, 0.75)';
+      const keyPoints = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
+      keyPoints.forEach(i => {
+        const p = lastLandmarks[i];
+        if (p && p.visibility > 0.4) {
+          ctx.beginPath();
+          ctx.arc(p.x * canvas.width, p.y * canvas.height, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+    });
+
+    async function startCamera() {
+      initAudio();
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { exact: 'environment' }, width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false
+        }).catch(() => navigator.mediaDevices.getUserMedia({ video: true, audio: false }));
+
+        video.srcObject = stream;
+        await video.play();
+        btnStart.style.display = 'none';
+        btnFire.style.display = 'inline-block';
+        btnReset.style.display = 'inline-block';
+
+        const processFrame = async () => {
+          if (video.readyState >= 2) {
+            await pose.send({ image: video });
+          }
+          requestAnimationFrame(processFrame);
+        };
+        processFrame();
+      } catch (err) {
+        alert('Error al abrir la cámara: ' + err.message);
+      }
+    }
+
+    // --- Cálculo de impacto en el cuerpo ---
+    function checkHit() {
+      if (!lastLandmarks) return null;
+
+      // Centro exacto de la mira en coordenadas normalizadas (0..1)
+      const aimX = 0.5;
+      const aimY = 0.5;
+
+      const dist = (p) => Math.hypot(p.x - aimX, p.y - aimY);
+
+      // 1. Cabeza (nariz = 0, oídos = 7, 8)
+      const nose = lastLandmarks[0];
+      if (nose && nose.visibility > 0.4 && dist(nose) < 0.085) {
+        return { zone: 'CABEZA (CRÍTICO)', damage: 100 };
+      }
+
+      // 2. Torso (rectángulo entre hombros 11,12 y caderas 23,24)
+      const ls = lastLandmarks[11], rs = lastLandmarks[12], lh = lastLandmarks[23], rh = lastLandmarks[24];
+      if (ls && rs && lh && rh) {
+        const minX = Math.min(ls.x, rs.x, lh.x, rh.x) - 0.04;
+        const maxX = Math.max(ls.x, rs.x, lh.x, rh.x) + 0.04;
+        const minY = Math.min(ls.y, rs.y) - 0.02;
+        const maxY = Math.max(lh.y, rh.y) + 0.02;
+        if (aimX >= minX && aimX <= maxX && aimY >= minY && aimY <= maxY) {
+          return { zone: 'TORSO', damage: 35 };
+        }
+      }
+
+      // 3. Extremidades (codos, muñecas, rodillas, tobillos)
+      const limbs = [13, 14, 15, 16, 25, 26, 27, 28];
+      for (const idx of limbs) {
+        const p = lastLandmarks[idx];
+        if (p && p.visibility > 0.4 && dist(p) < 0.09) {
+          return { zone: 'EXTREMIDAD', damage: 15 };
+        }
+      }
+
+      return null;
+    }
+
+    function updateHUD(lastZoneText = '-') {
+      document.getElementById('shotsCount').textContent = shots;
+      document.getElementById('hitsCount').textContent = hits;
+      document.getElementById('enemyHpText').textContent = enemyHp;
+      document.getElementById('lastZone').textContent = 'Zona: ' + lastZoneText;
+
+      const fill = document.getElementById('enemyHpFill');
+      fill.style.width = `${Math.max(0, enemyHp)}%`;
+      fill.style.background = enemyHp > 50 ? '#00ff88' : enemyHp > 20 ? '#facc15' : '#ff2e4c';
+      document.getElementById('statusText').textContent = enemyHp > 0 ? 'VIVO' : 'ELIMINADO';
+    }
+
+    function fire() {
+      if (enemyHp <= 0) {
+        showToast('ENEMIGO YA ELIMINADO', '#facc15');
+        return;
+      }
+
+      shots++;
+      playShotSound();
+      if (navigator.vibrate) navigator.vibrate(60);
+
+      // Flash de disparo
+      flash.style.opacity = '0.35';
+      setTimeout(() => flash.style.opacity = '0', 60);
+
+      const hit = checkHit();
+      if (hit) {
+        hits++;
+        enemyHp = Math.max(0, enemyHp - hit.damage);
+        crosshair.classList.add('hit');
+        setTimeout(() => crosshair.classList.remove('hit'), 180);
+
+        const isKill = enemyHp === 0;
+        playHitSound(isKill);
+        showToast(isKill ? `¡ELIMINADO! (${hit.zone})` : `-${hit.damage} HP • ${hit.zone}`, isKill ? '#ff2e4c' : '#facc15');
+        updateHUD(hit.zone);
+
+        // AQUÍ se envía el evento por WebSocket / Supabase al celular del enemigo:
+        // sendNetworkEvent({ type: 'HIT', zone: hit.zone, damage: hit.damage });
+      } else {
+        showToast('FALLASTE', '#94a3b8');
+        updateHUD('Ninguna');
+      }
+    }
+
+    btnStart.addEventListener('click', startCamera);
+    btnFire.addEventListener('click', fire);
+    btnReset.addEventListener('click', () => {
+      enemyHp = 100; shots = 0; hits = 0;
+      updateHUD('-');
+      showToast('PARTIDA REINICIADA', '#00ff88');
+    });
+  </script>
+</body>
+</html>

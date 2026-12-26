@@ -7,6 +7,6 @@
  * El modo de RED LOCAL (incluido server.mjs) NO necesita esto.
  */
 window.APP_CONFIG = {
-  SUPABASE_URL: '',
-  SUPABASE_ANON_KEY: ''
+  SUPABASE_URL: 'https://jlkjrjnpyjwluafyyurx.supabase.co',
+  SUPABASE_ANON_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Impsa2pyam5weWp3bHVhZnl5dXJ4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgyMjk1OTksImV4cCI6MjExMzgwNTU5OX0.pDkiwcYd3s5WzrGmUn4ZJl73NQas-sdX5zUjBNl9wrA'
 };

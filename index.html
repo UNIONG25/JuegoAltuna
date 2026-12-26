@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>AR Tactical Shooter - Web</title>
+  <title>AR Tactical Shooter PRO - Supabase</title>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
     body { background: #000; color: #fff; font-family: system-ui, sans-serif; overflow: hidden; height: 100dvh; width: 100vw; }
@@ -14,10 +15,27 @@
     }
     #overlay { pointer-events: none; z-index: 2; }
 
+    /* Lobby */
+    #lobby {
+      position: fixed; inset: 0; z-index: 20; background: rgba(7, 11, 19, 0.97);
+      display: flex; flex-direction: column; justify-content: center; align-items: center;
+      padding: 24px; gap: 14px;
+    }
+    #lobby h1 { font-size: 22px; color: #00ff88; letter-spacing: 1px; }
+    #lobby input, #lobby select {
+      width: 100%; max-width: 300px; padding: 12px 14px; border-radius: 10px;
+      border: 1px solid #334155; background: #0f172a; color: #fff; font-size: 16px;
+    }
+    #lobby button {
+      width: 100%; max-width: 300px; padding: 14px; border-radius: 10px;
+      border: none; background: #00ff88; color: #05160e; font-weight: 800; font-size: 16px; cursor: pointer;
+    }
+    #connStatus { font-size: 13px; color: #94a3b8; text-align: center; }
+
     /* Mira central */
     #crosshair {
       position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
-      width: 44px; height: 44px; z-index: 3; pointer-events: none;
+      width: 44px; height: 44px; z-index: 3; pointer-events: none; transition: width 0.15s, height 0.15s;
     }
     #crosshair::before, #crosshair::after {
       content: ""; position: absolute; background: #00ff88;
@@ -29,141 +47,345 @@
 
     /* HUD */
     .hud {
-      position: fixed; top: 12px; left: 12px; right: 12px; z-index: 4;
+      position: fixed; top: 10px; left: 10px; right: 10px; z-index: 4;
       display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;
       pointer-events: none;
     }
     .panel {
-      background: rgba(10, 14, 22, 0.72); border: 1px solid rgba(255,255,255,0.2);
-      border-radius: 10px; padding: 8px 12px; font-size: 13px; backdrop-filter: blur(4px);
+      background: rgba(10, 14, 22, 0.78); border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 10px; padding: 8px 10px; font-size: 11px; backdrop-filter: blur(4px);
     }
     .hp-bar {
-      width: 120px; height: 10px; background: #333; border-radius: 5px; overflow: hidden; margin-top: 4px;
+      width: 105px; height: 8px; background: #333; border-radius: 5px; overflow: hidden; margin-top: 2px;
     }
     .hp-fill { height: 100%; background: #00ff88; width: 100%; transition: width 0.2s, background 0.2s; }
 
+    #scoreCenter {
+      background: rgba(10, 14, 22, 0.85); border: 1px solid rgba(255,255,255,0.25);
+      border-radius: 10px; padding: 6px 12px; font-size: 14px; font-weight: 800; text-align: center;
+    }
+
     #toast {
-      position: fixed; top: 28%; left: 50%; transform: translateX(-50%);
-      z-index: 5; font-size: 20px; font-weight: 800; text-shadow: 0 2px 10px #000;
-      opacity: 0; transition: opacity 0.2s; pointer-events: none;
+      position: fixed; top: 26%; left: 50%; transform: translateX(-50%);
+      z-index: 10; font-size: 20px; font-weight: 800; text-shadow: 0 2px 10px #000;
+      opacity: 0; transition: opacity 0.2s; pointer-events: none; text-align: center; width: 90%;
+    }
+
+    /* Pantallas de fin de ronda */
+    .end-overlay {
+      position: fixed; inset: 0; z-index: 15;
+      display: none; flex-direction: column; justify-content: center; align-items: center;
+      gap: 14px; text-align: center; padding: 20px; backdrop-filter: blur(4px);
+    }
+    #deadOverlay { background: rgba(120, 0, 20, 0.82); }
+    #winOverlay { background: rgba(0, 90, 50, 0.82); }
+    .end-overlay h2 { font-size: 34px; color: #fff; text-shadow: 0 0 18px #000; }
+
+    /* Selector de armas */
+    .weapons {
+      position: fixed; bottom: 138px; left: 0; right: 0; z-index: 8;
+      display: flex; justify-content: center; gap: 8px; padding: 0 12px;
+    }
+    .w-btn {
+      background: rgba(15, 23, 42, 0.8); color: #cbd5e1; border: 1px solid #475569;
+      border-radius: 8px; padding: 6px 12px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .w-btn.active {
+      background: #00ff88; color: #05160e; border-color: #00ff88;
     }
 
     /* Controles */
     .controls {
-      position: fixed; bottom: 24px; left: 0; right: 0; z-index: 5;
-      display: flex; justify-content: center; gap: 16px; padding: 0 20px;
+      position: fixed; bottom: 18px; left: 0; right: 0; z-index: 8;
+      display: flex; justify-content: center; align-items: center; gap: 18px; padding: 0 16px;
     }
-    button {
-      border: none; border-radius: 50px; font-weight: 700; font-size: 16px;
-      padding: 16px 32px; cursor: pointer; touch-action: manipulation;
+    button.ctrl {
+      border: none; border-radius: 50px; font-weight: 700; font-size: 13px;
+      padding: 12px 18px; cursor: pointer; touch-action: manipulation;
     }
     #btnFire {
       background: radial-gradient(circle, #ff3b5c, #b80028); color: #fff;
-      width: 110px; height: 110px; border-radius: 50%; font-size: 15px;
-      border: 4px solid rgba(255,255,255,0.7); box-shadow: 0 0 20px rgba(255,59,92,0.5);
+      width: 104px; height: 104px; border-radius: 50%; font-size: 14px;
+      border: 4px solid rgba(255,255,255,0.75); box-shadow: 0 0 20px rgba(255,59,92,0.55);
     }
     #btnFire:active { transform: scale(0.92); }
-    #btnStart { background: #00ff88; color: #05160e; }
-    #btnReset { background: #334155; color: #fff; padding: 12px 18px; font-size: 13px; align-self: center; }
+    #btnReload { background: #facc15; color: #1e293b; }
+    #btnReset { background: #334155; color: #fff; }
 
-    #flash {
-      position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 6;
-    }
+    #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 6; }
+    #hurtFlash { position: fixed; inset: 0; background: #ff0022; opacity: 0; pointer-events: none; z-index: 7; transition: opacity 0.15s; }
   </style>
 </head>
 <body>
+
+  <!-- LOBBY -->
+  <div id="lobby">
+    <h1>LASER TAG AR • PRO</h1>
+    <input id="roomInput" type="text" placeholder="Código de sala (ej: SALA-1)" value="SALA-1" />
+    <select id="playerRole">
+      <option value="J1">Soy Jugador 1</option>
+      <option value="J2">Soy Jugador 2</option>
+    </select>
+    <button id="btnJoin">ENTRAR A LA PARTIDA</button>
+    <div id="connStatus">Usa GitHub Pages (HTTPS) para permitir la cámara en Android.</div>
+  </div>
 
   <video id="video" playsinline autoplay muted></video>
   <canvas id="overlay"></canvas>
   <div id="crosshair"></div>
   <div id="flash"></div>
+  <div id="hurtFlash"></div>
   <div id="toast"></div>
 
+  <!-- FIN DE RONDA: DERROTA -->
+  <div id="deadOverlay" class="end-overlay">
+    <h2>¡ELIMINADO!</h2>
+    <p id="deadReason">Recibiste daño fatal.</p>
+    <button class="ctrl" id="btnNextRoundDead" style="background:#00ff88;color:#05160e;font-size:15px;">SIGUIENTE RONDA</button>
+  </div>
+
+  <!-- FIN DE RONDA: VICTORIA -->
+  <div id="winOverlay" class="end-overlay">
+    <h2>¡VICTORIA!</h2>
+    <p id="winReason">Eliminaste al enemigo.</p>
+    <button class="ctrl" id="btnNextRoundWin" style="background:#facc15;color:#05160e;font-size:15px;">SIGUIENTE RONDA</button>
+  </div>
+
+  <!-- HUD -->
   <div class="hud">
     <div class="panel">
-      <div>ENEMIGO: <b id="statusText">VIVO</b></div>
+      <div>YO (<span id="myRoleLbl">J1</span>): <b id="myHpText">100</b></div>
+      <div class="hp-bar"><div class="hp-fill" id="myHpFill"></div></div>
+      <div style="margin-top:5px;">ENEMIGO: <b id="enemyHpText">100</b></div>
       <div class="hp-bar"><div class="hp-fill" id="enemyHpFill"></div></div>
-      <div style="margin-top:4px;font-size:12px;">HP: <span id="enemyHpText">100</span>/100</div>
     </div>
+
+    <div id="scoreCenter">
+      <div style="font-size:10px;color:#94a3b8;">RONDAS</div>
+      <span id="scoreJ1" style="color:#00ff88;">0</span> - <span id="scoreJ2" style="color:#ff3b5c;">0</span>
+    </div>
+
     <div class="panel" style="text-align:right;">
-      <div>Aciertos: <b id="hitsCount">0</b></div>
-      <div>Disparos: <b id="shotsCount">0</b></div>
-      <div style="font-size:11px;color:#94a3b8;" id="lastZone">Zona: -</div>
+      <div id="netBadge" style="color:#facc15;">● ...</div>
+      <div>Balas: <b id="ammoText">12/12</b></div>
+      <div>Hits: <b id="hitsCount">0</b>/<b id="shotsCount">0</b></div>
+      <div style="font-size:10px;color:#94a3b8;" id="lastZone">-</div>
     </div>
   </div>
 
+  <!-- ARMAS -->
+  <div class="weapons">
+    <button class="w-btn active" data-w="pistol">Pistola</button>
+    <button class="w-btn" data-w="shotgun">Escopeta</button>
+    <button class="w-btn" data-w="sniper">Sniper</button>
+  </div>
+
+  <!-- CONTROLES -->
   <div class="controls">
-    <button id="btnStart">INICIAR CÁMARA</button>
-    <button id="btnFire" style="display:none;">DISPARAR</button>
-    <button id="btnReset" style="display:none;">REINICIAR</button>
+    <button class="ctrl" id="btnReload">RECARGAR</button>
+    <button class="ctrl" id="btnFire">DISPARAR</button>
+    <button class="ctrl" id="btnReset">RESET</button>
   </div>
 
   <script>
+    // ======================================================
+    // 1. REEMPLAZA CON TUS CREDENCIALES DE SUPABASE
+    // ======================================================
+    const SUPABASE_URL = 'TU_SUPABASE_URL';
+    const SUPABASE_ANON_KEY = 'TU_SUPABASE_ANON_KEY';
+    // ======================================================
+
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    let channel = null;
+    let myRole = 'J1';
+    let roomCode = 'SALA-1';
+
+    // Armas
+    const WEAPONS = {
+      pistol:  { name: 'Pistola',  mag: 12, headDmg: 100, torsoDmg: 35, limbDmg: 15, radius: 0.085, crosshair: 44, freq: [220, 45], dur: 0.12 },
+      shotgun: { name: 'Escopeta', mag: 6,  headDmg: 100, torsoDmg: 60, limbDmg: 30, radius: 0.135, crosshair: 76, freq: [130, 30], dur: 0.22 },
+      sniper:  { name: 'Sniper',   mag: 4,  headDmg: 100, torsoDmg: 75, limbDmg: 45, radius: 0.065, crosshair: 34, freq: [340, 35], dur: 0.30 }
+    };
+    let currentWeaponKey = 'pistol';
+    let ammo = WEAPONS.pistol.mag;
+    let isReloading = false;
+
+    // Estado de partida
+    let myHp = 100;
+    let enemyHp = 100;
+    let shots = 0;
+    let hits = 0;
+    let score = { J1: 0, J2: 0 };
+    let roundOver = false;
+    let lastLandmarks = null;
+    let audioCtx = null;
+
     const video = document.getElementById('video');
     const canvas = document.getElementById('overlay');
     const ctx = canvas.getContext('2d');
     const crosshair = document.getElementById('crosshair');
     const toast = document.getElementById('toast');
     const flash = document.getElementById('flash');
+    const hurtFlash = document.getElementById('hurtFlash');
+    const deadOverlay = document.getElementById('deadOverlay');
+    const winOverlay = document.getElementById('winOverlay');
 
-    const btnStart = document.getElementById('btnStart');
-    const btnFire = document.getElementById('btnFire');
-    const btnReset = document.getElementById('btnReset');
-
-    let enemyHp = 100;
-    let shots = 0;
-    let hits = 0;
-    let lastLandmarks = null;
-    let audioCtx = null;
-
-    // --- Audio sintético (sin archivos externos) ---
     function initAudio() {
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     }
 
-    function playShotSound() {
+    function playTone(freqStart, freqEnd, duration, type = 'sawtooth', vol = 0.3) {
       initAudio();
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(180, audioCtx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(40, audioCtx.currentTime + 0.12);
-      gain.gain.setValueAtTime(0.35, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.12);
+      osc.type = type;
+      osc.frequency.setValueAtTime(freqStart, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(freqEnd, audioCtx.currentTime + duration);
+      gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
       osc.connect(gain); gain.connect(audioCtx.destination);
-      osc.start(); osc.stop(audioCtx.currentTime + 0.12);
-    }
-
-    function playHitSound(isKill) {
-      initAudio();
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = isKill ? 'square' : 'triangle';
-      osc.frequency.setValueAtTime(isKill ? 900 : 1200, audioCtx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(isKill ? 200 : 600, audioCtx.currentTime + (isKill ? 0.35 : 0.08));
-      gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + (isKill ? 0.35 : 0.08));
-      osc.connect(gain); gain.connect(audioCtx.destination);
-      osc.start(); osc.stop(audioCtx.currentTime + (isKill ? 0.35 : 0.08));
+      osc.start(); osc.stop(audioCtx.currentTime + duration);
     }
 
     function showToast(msg, color = '#00ff88') {
       toast.textContent = msg;
       toast.style.color = color;
       toast.style.opacity = '1';
-      setTimeout(() => toast.style.opacity = '0', 900);
+      setTimeout(() => toast.style.opacity = '0', 1100);
     }
 
-    // --- MediaPipe Pose ---
+    function updateHUD(lastZoneText = '-') {
+      const w = WEAPONS[currentWeaponKey];
+      document.getElementById('myRoleLbl').textContent = myRole;
+      document.getElementById('myHpText').textContent = myHp;
+      document.getElementById('enemyHpText').textContent = enemyHp;
+      document.getElementById('ammoText').textContent = isReloading ? '...' : `${ammo}/${w.mag}`;
+      document.getElementById('shotsCount').textContent = shots;
+      document.getElementById('hitsCount').textContent = hits;
+      document.getElementById('lastZone').textContent = lastZoneText;
+      document.getElementById('scoreJ1').textContent = score.J1;
+      document.getElementById('scoreJ2').textContent = score.J2;
+
+      crosshair.style.width = `${w.crosshair}px`;
+      crosshair.style.height = `${w.crosshair}px`;
+
+      const setBar = (id, hp) => {
+        const el = document.getElementById(id);
+        el.style.width = `${Math.max(0, hp)}%`;
+        el.style.background = hp > 50 ? '#00ff88' : hp > 20 ? '#facc15' : '#ff2e4c';
+      };
+      setBar('myHpFill', myHp);
+      setBar('enemyHpFill', enemyHp);
+    }
+
+    // --- Supabase Realtime ---
+    function connectRoom(room, role) {
+      roomCode = room.trim().toUpperCase() || 'SALA-1';
+      myRole = role;
+
+      channel = sb.channel(`lasertag:${roomCode}`, {
+        config: { broadcast: { self: false } }
+      });
+
+      channel.on('broadcast', { event: 'game_event' }, ({ payload }) => {
+        if (payload.type === 'HIT' && payload.target === myRole && !roundOver) {
+          myHp = Math.max(0, myHp - payload.damage);
+          hurtFlash.style.opacity = '0.65';
+          setTimeout(() => hurtFlash.style.opacity = '0', 180);
+          if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+          playTone(myHp <= 0 ? 320 : 150, 40, myHp <= 0 ? 0.5 : 0.18, 'square', 0.4);
+
+          if (myHp <= 0) {
+            roundOver = true;
+            const winner = myRole === 'J1' ? 'J2' : 'J1';
+            score[winner]++;
+            document.getElementById('deadReason').textContent = `Impacto fatal (${payload.weapon}) en: ${payload.zone}`;
+            deadOverlay.style.display = 'flex';
+          } else {
+            showToast(`-${payload.damage} (${payload.zone})`, '#ff2e4c');
+          }
+          updateHUD(payload.zone);
+        }
+
+        if (payload.type === 'NEXT_ROUND') {
+          startNextRound();
+        }
+      });
+
+      channel.subscribe((status) => {
+        const badge = document.getElementById('netBadge');
+        badge.textContent = status === 'SUBSCRIBED' ? `● ${roomCode}` : `● ${status}`;
+        badge.style.color = status === 'SUBSCRIBED' ? '#00ff88' : '#facc15';
+      });
+    }
+
+    function sendEvent(payload) {
+      if (!channel) return;
+      channel.send({ type: 'broadcast', event: 'game_event', payload });
+    }
+
+    function startNextRound() {
+      myHp = 100;
+      enemyHp = 100;
+      ammo = WEAPONS[currentWeaponKey].mag;
+      isReloading = false;
+      roundOver = false;
+      deadOverlay.style.display = 'none';
+      winOverlay.style.display = 'none';
+      updateHUD('-');
+      showToast('¡NUEVA RONDA!', '#00ff88');
+    }
+
+    // --- MediaPipe Pose + Dibujo de Hitboxes ---
     const pose = new Pose({
       locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`
     });
     pose.setOptions({
-      modelComplexity: 0, // 0 = más rápido en celulares Android
+      modelComplexity: 0,
       smoothLandmarks: true,
       minDetectionConfidence: 0.5,
       minTrackingConfidence: 0.5
     });
+
+    function drawHitboxes(landmarks) {
+      const W = canvas.width, H = canvas.height;
+      const r = WEAPONS[currentWeaponKey].radius;
+
+      // 1. Cabeza (rojo)
+      const nose = landmarks[0];
+      if (nose && nose.visibility > 0.4) {
+        ctx.strokeStyle = 'rgba(255, 46, 76, 0.9)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(nose.x * W, nose.y * H, r * Math.min(W, H), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // 2. Torso (amarillo)
+      const ls = landmarks[11], rs = landmarks[12], lh = landmarks[23], rh = landmarks[24];
+      if (ls && rs && lh && rh) {
+        const minX = (Math.min(ls.x, rs.x, lh.x, rh.x) - 0.04) * W;
+        const maxX = (Math.max(ls.x, rs.x, lh.x, rh.x) + 0.04) * W;
+        const minY = (Math.min(ls.y, rs.y) - 0.02) * H;
+        const maxY = (Math.max(lh.y, rh.y) + 0.02) * H;
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.12)';
+        ctx.fillRect(minX, minY, maxX - minX, maxY - minY);
+        ctx.strokeRect(minX, minY, maxX - minX, maxY - minY);
+      }
+
+      // 3. Extremidades (cian)
+      const limbs = [13, 14, 15, 16, 25, 26, 27, 28];
+      ctx.strokeStyle = 'rgba(0, 229, 255, 0.75)';
+      limbs.forEach(idx => {
+        const p = landmarks[idx];
+        if (p && p.visibility > 0.4) {
+          ctx.beginPath();
+          ctx.arc(p.x * W, p.y * H, 18, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      });
+    }
 
     pose.onResults((results) => {
       canvas.width = window.innerWidth;
@@ -171,64 +393,36 @@
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
       lastLandmarks = results.poseLandmarks || null;
-      if (!lastLandmarks) return;
-
-      // Dibuja puntos clave sutiles
-      ctx.fillStyle = 'rgba(0, 255, 136, 0.75)';
-      const keyPoints = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
-      keyPoints.forEach(i => {
-        const p = lastLandmarks[i];
-        if (p && p.visibility > 0.4) {
-          ctx.beginPath();
-          ctx.arc(p.x * canvas.width, p.y * canvas.height, 4, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      });
+      if (lastLandmarks) drawHitboxes(lastLandmarks);
     });
 
     async function startCamera() {
-      initAudio();
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { exact: 'environment' }, width: { ideal: 640 }, height: { ideal: 480 } },
-          audio: false
-        }).catch(() => navigator.mediaDevices.getUserMedia({ video: true, audio: false }));
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { exact: 'environment' }, width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: false
+      }).catch(() => navigator.mediaDevices.getUserMedia({ video: true, audio: false }));
 
-        video.srcObject = stream;
-        await video.play();
-        btnStart.style.display = 'none';
-        btnFire.style.display = 'inline-block';
-        btnReset.style.display = 'inline-block';
+      video.srcObject = stream;
+      await video.play();
 
-        const processFrame = async () => {
-          if (video.readyState >= 2) {
-            await pose.send({ image: video });
-          }
-          requestAnimationFrame(processFrame);
-        };
-        processFrame();
-      } catch (err) {
-        alert('Error al abrir la cámara: ' + err.message);
-      }
+      const processFrame = async () => {
+        if (video.readyState >= 2) await pose.send({ image: video });
+        requestAnimationFrame(processFrame);
+      };
+      processFrame();
     }
 
-    // --- Cálculo de impacto en el cuerpo ---
     function checkHit() {
       if (!lastLandmarks) return null;
-
-      // Centro exacto de la mira en coordenadas normalizadas (0..1)
-      const aimX = 0.5;
-      const aimY = 0.5;
-
+      const w = WEAPONS[currentWeaponKey];
+      const aimX = 0.5, aimY = 0.5;
       const dist = (p) => Math.hypot(p.x - aimX, p.y - aimY);
 
-      // 1. Cabeza (nariz = 0, oídos = 7, 8)
       const nose = lastLandmarks[0];
-      if (nose && nose.visibility > 0.4 && dist(nose) < 0.085) {
-        return { zone: 'CABEZA (CRÍTICO)', damage: 100 };
+      if (nose && nose.visibility > 0.4 && dist(nose) < w.radius) {
+        return { zone: 'CABEZA', damage: w.headDmg };
       }
 
-      // 2. Torso (rectángulo entre hombros 11,12 y caderas 23,24)
       const ls = lastLandmarks[11], rs = lastLandmarks[12], lh = lastLandmarks[23], rh = lastLandmarks[24];
       if (ls && rs && lh && rh) {
         const minX = Math.min(ls.x, rs.x, lh.x, rh.x) - 0.04;
@@ -236,45 +430,48 @@
         const minY = Math.min(ls.y, rs.y) - 0.02;
         const maxY = Math.max(lh.y, rh.y) + 0.02;
         if (aimX >= minX && aimX <= maxX && aimY >= minY && aimY <= maxY) {
-          return { zone: 'TORSO', damage: 35 };
+          return { zone: 'TORSO', damage: w.torsoDmg };
         }
       }
 
-      // 3. Extremidades (codos, muñecas, rodillas, tobillos)
       const limbs = [13, 14, 15, 16, 25, 26, 27, 28];
       for (const idx of limbs) {
         const p = lastLandmarks[idx];
-        if (p && p.visibility > 0.4 && dist(p) < 0.09) {
-          return { zone: 'EXTREMIDAD', damage: 15 };
+        if (p && p.visibility > 0.4 && dist(p) < w.radius + 0.01) {
+          return { zone: 'EXTREMIDAD', damage: w.limbDmg };
         }
       }
-
       return null;
     }
 
-    function updateHUD(lastZoneText = '-') {
-      document.getElementById('shotsCount').textContent = shots;
-      document.getElementById('hitsCount').textContent = hits;
-      document.getElementById('enemyHpText').textContent = enemyHp;
-      document.getElementById('lastZone').textContent = 'Zona: ' + lastZoneText;
-
-      const fill = document.getElementById('enemyHpFill');
-      fill.style.width = `${Math.max(0, enemyHp)}%`;
-      fill.style.background = enemyHp > 50 ? '#00ff88' : enemyHp > 20 ? '#facc15' : '#ff2e4c';
-      document.getElementById('statusText').textContent = enemyHp > 0 ? 'VIVO' : 'ELIMINADO';
+    function reload() {
+      if (isReloading || ammo === WEAPONS[currentWeaponKey].mag) return;
+      isReloading = true;
+      updateHUD('Recargando...');
+      playTone(400, 700, 0.2, 'triangle', 0.2);
+      setTimeout(() => {
+        ammo = WEAPONS[currentWeaponKey].mag;
+        isReloading = false;
+        playTone(700, 950, 0.12, 'triangle', 0.25);
+        showToast('ARMA RECARGADA', '#00ff88');
+        updateHUD('-');
+      }, 900);
     }
 
     function fire() {
-      if (enemyHp <= 0) {
-        showToast('ENEMIGO YA ELIMINADO', '#facc15');
+      if (roundOver || isReloading) return;
+      if (ammo <= 0) {
+        showToast('¡SIN BALAS! RECARGA', '#facc15');
+        playTone(150, 120, 0.08, 'square', 0.2);
         return;
       }
 
+      const w = WEAPONS[currentWeaponKey];
+      ammo--;
       shots++;
-      playShotSound();
-      if (navigator.vibrate) navigator.vibrate(60);
+      playTone(w.freq[0], w.freq[1], w.dur, 'sawtooth', 0.35);
+      if (navigator.vibrate) navigator.vibrate(50);
 
-      // Flash de disparo
       flash.style.opacity = '0.35';
       setTimeout(() => flash.style.opacity = '0', 60);
 
@@ -286,25 +483,63 @@
         setTimeout(() => crosshair.classList.remove('hit'), 180);
 
         const isKill = enemyHp === 0;
-        playHitSound(isKill);
-        showToast(isKill ? `¡ELIMINADO! (${hit.zone})` : `-${hit.damage} HP • ${hit.zone}`, isKill ? '#ff2e4c' : '#facc15');
-        updateHUD(hit.zone);
+        playTone(isKill ? 900 : 1200, isKill ? 200 : 600, isKill ? 0.35 : 0.08, isKill ? 'square' : 'triangle', 0.3);
 
-        // AQUÍ se envía el evento por WebSocket / Supabase al celular del enemigo:
-        // sendNetworkEvent({ type: 'HIT', zone: hit.zone, damage: hit.damage });
+        const targetRole = myRole === 'J1' ? 'J2' : 'J1';
+        sendEvent({ type: 'HIT', target: targetRole, zone: hit.zone, damage: hit.damage, weapon: w.name });
+
+        if (isKill) {
+          roundOver = true;
+          score[myRole]++;
+          document.getElementById('winReason').textContent = `Baja confirmada (${w.name}) en ${hit.zone}`;
+          winOverlay.style.display = 'flex';
+        } else {
+          showToast(`-${hit.damage} HP • ${hit.zone}`, '#facc15');
+        }
+        updateHUD(hit.zone);
       } else {
         showToast('FALLASTE', '#94a3b8');
         updateHUD('Ninguna');
       }
     }
 
-    btnStart.addEventListener('click', startCamera);
-    btnFire.addEventListener('click', fire);
-    btnReset.addEventListener('click', () => {
-      enemyHp = 100; shots = 0; hits = 0;
-      updateHUD('-');
-      showToast('PARTIDA REINICIADA', '#00ff88');
+    // --- Eventos ---
+    document.querySelectorAll('.w-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.w-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentWeaponKey = btn.dataset.w;
+        ammo = WEAPONS[currentWeaponKey].mag;
+        isReloading = false;
+        showToast(WEAPONS[currentWeaponKey].name.toUpperCase(), '#00ff88');
+        updateHUD('-');
+      });
     });
+
+    document.getElementById('btnJoin').addEventListener('click', async () => {
+      initAudio();
+      const room = document.getElementById('roomInput').value;
+      const role = document.getElementById('playerRole').value;
+      try {
+        await startCamera();
+        connectRoom(room, role);
+        updateHUD('-');
+        document.getElementById('lobby').style.display = 'none';
+      } catch (err) {
+        document.getElementById('connStatus').textContent = 'Error cámara: ' + err.message;
+      }
+    });
+
+    document.getElementById('btnFire').addEventListener('click', fire);
+    document.getElementById('btnReload').addEventListener('click', reload);
+
+    const triggerNextRound = () => {
+      startNextRound();
+      sendEvent({ type: 'NEXT_ROUND' });
+    };
+    document.getElementById('btnReset').addEventListener('click', triggerNextRound);
+    document.getElementById('btnNextRoundDead').addEventListener('click', triggerNextRound);
+    document.getElementById('btnNextRoundWin').addEventListener('click', triggerNextRound);
   </script>
 </body>
 </html>

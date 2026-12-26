@@ -26,7 +26,8 @@
     #overlay { pointer-events: none; z-index: 2; }
     body:not(.in-game) #overlay, body:not(.in-game) #crosshair, body:not(.in-game) .hud,
     body:not(.in-game) #scoreStrip, body:not(.in-game) .targets, body:not(.in-game) .weapons,
-    body:not(.in-game) .controls, body:not(.in-game) #flash, body:not(.in-game) #hurtFlash { display: none !important; }
+    body:not(.in-game) .controls, body:not(.in-game) #flash, body:not(.in-game) #hurtFlash,
+    body:not(.in-game) #markPanel { display: none !important; }
 
     /* ---------- Mira central ---------- */
     #crosshair {
@@ -82,6 +83,7 @@
     .btn-primary:disabled { opacity: .6; cursor: wait; }
     .btn-ghost { background: rgba(255, 255, 255, .07); color: #e2e8f0; border: 1px solid var(--line); border-radius: 11px; padding: 12px 18px; font-weight: 800; font-size: 13px; cursor: pointer; }
     .btn-ghost:active { transform: scale(.985); }
+    .btn-ghost:disabled, .btn-primary:disabled { opacity: .42; cursor: default; }
     .btn-ghost.small { padding: 8px 12px; font-size: 11.5px; border-radius: 8px; }
     .status { font-size: 12.5px; line-height: 1.45; color: var(--muted); text-align: center; min-height: 18px; }
     .status.err { color: #ff8a9d; font-weight: 700; }
@@ -167,9 +169,44 @@
     .target-chip .tbar i { display: block; height: 100%; background: var(--pc, #fff); border-radius: 3px; transition: width .15s; }
     .target-chip.active { border-color: var(--pc, var(--green)); box-shadow: 0 0 0 1px var(--pc, var(--green)), 0 0 14px -2px var(--pc, var(--green)); background: rgba(14, 22, 34, .94); }
     .target-chip.dead { opacity: .38; }
+    .target-chip.marked .tname::after { content: " ✓"; color: var(--green); font-weight: 900; }
     .target-note {
       flex: 1 1 100%; text-align: center; font-size: 11px; color: #cbd5e1; text-shadow: 0 1px 4px #000; padding: 4px;
     }
+    /* Botón para marcar en cámara al rival seleccionado (misma altura que los chips) */
+    .mark-chip {
+      flex: 0 0 auto; min-width: 74px; max-width: 132px; display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 4px;
+      padding: 5px 7px 4px; border-radius: 10px; border: 1px dashed rgba(250, 204, 21, .65);
+      background: rgba(8, 12, 20, .86); color: #fde68a; font-size: 10.5px; font-weight: 800; cursor: pointer;
+      backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+    }
+    .mark-chip .dot { grid-column: 1; grid-row: 1; }
+    .mark-chip .mname { grid-column: 2; grid-row: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mark-chip .msym { grid-column: 3; grid-row: 1; font-size: 10px; font-weight: 900; }
+    .mark-chip.marked { border-style: solid; border-color: rgba(0, 255, 136, .65); color: var(--green); box-shadow: 0 0 12px -4px rgba(0, 255, 136, .55); }
+    .mark-chip.dead { opacity: .38; cursor: default; }
+
+    /* ---------- Panel para marcar jugador ---------- */
+    .mark-panel {
+      position: fixed; top: calc(122px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%);
+      width: min(92vw, 372px); z-index: 14; display: none; flex-direction: column; gap: 7px;
+      padding: 11px 12px; text-align: left; border-radius: 14px;
+      background: rgba(8, 12, 20, .94); border: 1px solid rgba(0, 255, 136, .45);
+      box-shadow: 0 14px 40px rgba(0, 0, 0, .55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    }
+    .mark-panel.show { display: flex; }
+    /* Con el panel abierto, los avisos bajan para no taparlo */
+    body.marking #toast { top: 46%; }
+    .mark-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .mark-kicker { font-size: 10px; letter-spacing: 1.5px; font-weight: 900; color: var(--green); }
+    .mark-target { font-size: 13px; font-weight: 800; color: #e2e8f0; }
+    .mark-help { font-size: 11px; line-height: 1.45; color: #b6c2d2; }
+    .mark-status { font-size: 11.5px; font-weight: 800; line-height: 1.35; color: var(--muted); min-height: 16px; }
+    .mark-status.ok { color: var(--green); } .mark-status.warn { color: var(--yellow); } .mark-status.err { color: #ff8a9d; }
+    .mark-actions { display: flex; gap: 8px; align-items: center; }
+    .mark-actions .btn-primary { flex: 1; padding: 10px 12px; font-size: 13px; border-radius: 10px; }
+    .mark-actions .btn-ghost { flex: 0 0 auto; }
 
     /* ---------- Armas y controles ---------- */
     .weapons {
@@ -279,6 +316,9 @@
       .target-chip { padding: 3px 7px 3px; }
       .weapons { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
       .w-btn { padding: 5px 11px; font-size: 11px; }
+      .mark-chip { padding: 3px 7px; }
+      .mark-panel { top: calc(64px + env(safe-area-inset-top, 0px)); padding: 8px 10px; gap: 5px; }
+      .mark-help { display: none; }
       .controls { bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
       #btnFire { width: 76px; height: 76px; font-size: 11.5px; border-width: 3px; }
       button.ctrl { padding: 9px 13px; font-size: 11.5px; }
@@ -304,7 +344,7 @@
       <div>
         <div class="brand-kicker">AR Laser Tag · Hasta 6 jugadores</div>
         <h1>LASER TAG <span>AR</span></h1>
-        <p class="lobby-sub">Apunta con la cámara a tu rival, dispara y sé el último en pie. Elige tu objetivo en la barra inferior cuando haya más de dos jugadores.</p>
+        <p class="lobby-sub">Apunta con la cámara a tu rival, márcalo con <b>MARCAR</b> para que la cámara lo reconozca, dispara y sé el último en pie. Elige tu objetivo en la barra inferior cuando haya más de dos jugadores.</p>
       </div>
 
       <div class="field">
@@ -318,7 +358,7 @@
       <div class="field">
         <label for="modeSelect">Conexión</label>
         <select id="modeSelect">
-          <option value="auto">Automático (recomendado)</option>
+          <option value="auto">Automático (internet / red local)</option>
           <option value="local">Red local / LAN (servidor incluido)</option>
           <option value="online">En línea (Supabase)</option>
           <option value="practice">Práctica (1 jugador, sin conexión)</option>
@@ -330,7 +370,7 @@
 
       <details id="supabaseDetails" class="config-box">
         <summary>Configurar modo online (Supabase)</summary>
-        <p class="hint">Crea un proyecto gratuito en supabase.com y copia la URL y la clave <b>anon / publishable</b> (Project Settings → API). No hace falta crear tablas ni ejecutar SQL.</p>
+        <p class="hint">Crea un proyecto gratuito en supabase.com y copia la URL y la clave <b>anon / publishable</b> (Project Settings → API). No hace falta crear tablas ni ejecutar SQL. La URL puede ser la base <b>https://tuproyecto.supabase.co</b> (si pegas …/rest/v1/ se corrige sola).</p>
         <input id="supaUrl" type="text" placeholder="https://tuproyecto.supabase.co" autocomplete="off" spellcheck="false" />
         <input id="supaKey" type="password" placeholder="Clave anon / publishable" autocomplete="off" spellcheck="false" />
         <div class="btn-row">
@@ -341,8 +381,9 @@
       </details>
 
       <div class="lobby-help">
+        <b>Automático:</b> intenta internet (Supabase, ya configurado en la página); si falla, la red local (<code>iniciar-servidor.bat</code>); si no hay ninguna, avisa y puedes elegir <b>Práctica</b>.<br />
         <b>Red local (sin internet):</b> ejecuta <code>iniciar-servidor.bat</code> y abre la URL que muestra en la consola.<br />
-        <b>En línea:</b> configura Supabase (arriba o en <code>config.js</code>) y publica la carpeta en un hosting HTTPS (p. ej. GitHub Pages).
+        <b>GitHub Pages / En línea:</b> sube <code>index.html</code> y la carpeta <code>vendor/</code>; las credenciales públicas ya van incluidas (también puedes cambiarlas en <code>config.js</code> o arriba).
       </div>
     </div>
   </div>
@@ -375,6 +416,21 @@
 
   <div id="scoreStrip" class="game-only"></div>
   <div id="targets" class="targets game-only"></div>
+
+  <!-- MARCAR JUGADOR EN CÁMARA -->
+  <div id="markPanel" class="mark-panel" role="dialog" aria-modal="false" aria-label="Marcar jugador">
+    <div class="mark-head">
+      <span class="mark-kicker">MARCAR JUGADOR</span>
+      <button id="btnMarkClose" class="link-btn" type="button">CERRAR</button>
+    </div>
+    <div class="mark-target">Rival seleccionado: <b id="markName">—</b></div>
+    <div class="mark-help">Apunta la cámara al rival seleccionado y pulsa <b>CAPTURAR MARCA</b>. La cámara guardará su aspecto (ropa y cuerpo) y solo contarán los impactos sobre esa persona; otros jugadores, personas no marcadas u objetos no le quitarán vida.</div>
+    <div id="markStatus" class="mark-status">Buscando persona…</div>
+    <div class="mark-actions">
+      <button id="btnMarkCapture" class="btn-primary" type="button">CAPTURAR MARCA</button>
+      <button id="btnMarkClear" class="btn-ghost small" type="button">BORRAR</button>
+    </div>
+  </div>
 
   <div class="weapons game-only">
     <button class="w-btn active" type="button" data-w="pistol">Pistola</button>
@@ -450,6 +506,18 @@
       playerTimeout: 8000, joinRetry: 600, joinGrace: 950, joinMax: 2800,
       autoNext: 8000, migrationAutoNext: 5000
     };
+    // Filtro de "persona real": evita que MediaPipe confunda objetos o sombras con humanos.
+    const HUMAN_VALIDATION = {
+      coreVis: 0.5, coreAvgVis: 0.6, faceVis: 0.5, noseMinVis: 0.45,
+      shoulderLevelRatio: 0.6, minShoulderFrac: 0.055, maxShoulderWidthFrac: 0.95,
+      torsoMinRatio: 0.55, torsoMaxRatio: 3.2, hipWidthMin: 0.35, hipWidthMax: 2.0,
+      confirmFrames: 3, maxAgeMs: 650
+    };
+    // Identificación visual de jugadores: cada dispositivo marca en cámara a sus rivales.
+    const MARK = {
+      storageKey: 'lasertag_player_marks_v1', bins: 16, hueBins: 12,
+      threshold: 0.58, refreshMs: 90, cacheMs: 80, maxEntries: 80, maxAgeDays: 45
+    };
     const POSE_VERSION = '0.5.1675469404';
     const POSE_BASES = [
       () => new URL('vendor/mediapipe/', document.baseURI).href,
@@ -461,6 +529,13 @@
       'https://unpkg.com/@supabase/supabase-js@2'
     ];
     const STORAGE_KEY = 'lasertag_supabase_config_v1';
+    // Credenciales públicas del proyecto Supabase (la clave anon/publishable está diseñada para
+    // incluirse en el cliente). Se usan como respaldo automático cuando config.js no las trae,
+    // por ejemplo al descargar index.html o al publicarlo en GitHub Pages.
+    const BUILTIN_SUPABASE = {
+      url: 'https://jlkjrjnpyjwluafyyurx.supabase.co',
+      key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Impsa2pyam5weWp3bHVhZnl5dXJ4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgyMjk1OTksImV4cCI6MjExMzgwNTU5OX0.pDkiwcYd3s5WzrGmUn4ZJl73NQas-sdX5zUjBNl9wrA'
+    };
 
     // ============================================================
     // 2. ESTADO LOCAL
@@ -498,6 +573,9 @@
     const peers = new Map();         // id -> última vez visto (PING/JOIN/mensajes)
     const presence = new Map();      // solo host: id -> última vez visto (PING/JOIN)
     const hostArchive = new Map();   // solo host: id -> {score,kills,deaths,color}
+    let playerMarks = new Map();     // clave "SALA:idRival" -> marca visual (en este dispositivo)
+    let markMode = false, markModeTargetId = null, markCloseTimer = null;
+    let markRev = 0, lastMarkPanelAt = 0;
 
     let hostTimer = null, joinTimer = null, autoNextTimer = null, pingTimer = null, countdownTimer = null;
     let joinBusy = false;
@@ -525,6 +603,11 @@
     const btnFire = $('btnFire');
     const btnReload = $('btnReload');
     const btnReset = $('btnReset');
+    const markPanel = $('markPanel');
+    const markNameEl = $('markName');
+    const markStatusEl = $('markStatus');
+    const btnMarkCapture = $('btnMarkCapture');
+    const btnMarkClear = $('btnMarkClear');
 
     // ============================================================
     // 4. HELPERS
@@ -614,7 +697,12 @@
     // ============================================================
     let pose = null, poseBase = null, posePromise = null, poseStatus = 'idle'; // idle | loading | ready | error
     let cameraStream = null, cameraRunning = false, cameraToken = 0, isMirrored = false;
-    let lastLandmarks = null, lastLandmarksAt = 0;
+    let lastLandmarks = null, lastLandmarksAt = 0, lastRawLandmarksAt = 0;
+    let lastHumanEval = { ok: false, confirmed: false, reason: 'sin_pose', at: 0 };
+    let poseValidStreak = 0, injectedAim = false;
+    let lastAimCtx = null, lastAimCtxAt = 0;
+    let appearanceCache = { at: 0, descriptor: null };
+    let markSampleCanvas = null, markSampleCtx = null;
     let viewW = Math.max(1, window.innerWidth), viewH = Math.max(1, window.innerHeight), dpr = 1;
     let lastPoseErrorLog = 0;
     const LIMBS = [13, 14, 15, 16, 25, 26, 27, 28];
@@ -646,9 +734,26 @@
 
     function onPoseResults(results) {
       try {
+        injectedAim = false;
         const lms = results && results.poseLandmarks ? results.poseLandmarks : null;
+        const now = Date.now();
         lastLandmarks = lms;
-        lastLandmarksAt = lms ? Date.now() : 0;
+        lastRawLandmarksAt = now;
+        lastLandmarksAt = lms ? now : 0;
+        let ev = { ok: false, confirmed: false, reason: lms ? 'invalida' : 'sin_pose', at: lastLandmarksAt, streak: 0 };
+        if (lms) {
+          const vw = video.videoWidth || 640, vh = video.videoHeight || 480;
+          ev = validateHumanPose(lms, vw, vh);
+          ev.at = now;
+          if (ev.ok) poseValidStreak += 1; else poseValidStreak = 0;
+          ev.streak = poseValidStreak;
+          ev.confirmed = ev.ok && poseValidStreak >= HUMAN_VALIDATION.confirmFrames;
+        } else {
+          poseValidStreak = 0;
+        }
+        lastHumanEval = ev;
+        lastAimCtx = null;
+        if (markMode && now - lastMarkPanelAt >= 160) { lastMarkPanelAt = now; updateMarkPanel(); }
         redrawOverlay();
       } catch { /* nunca romper el bucle de IA */ }
     }
@@ -673,7 +778,7 @@
             await loadScriptOnce(base + 'pose.js', 12000);
             if (typeof window.Pose !== 'function') throw new Error('pose.js no definió Pose');
             const inst = new window.Pose({ locateFile: (file) => base + file });
-            inst.setOptions({ modelComplexity: 0, smoothLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+            inst.setOptions({ modelComplexity: 0, smoothLandmarks: true, minDetectionConfidence: 0.6, minTrackingConfidence: 0.55 });
             inst.onResults(onPoseResults);
             if (typeof inst.initialize === 'function') await inst.initialize();
             pose = inst;
@@ -729,10 +834,97 @@
     function visOk(p, min = 0.4) {
       return !!p && (p.visibility === undefined || p.visibility > min);
     }
+
+    // ---------- Validación de persona real (filtro anti-objetos) ----------
+    function posePoint(lms, i, vw, vh) {
+      const p = lms && lms[i];
+      if (!p) return null;
+      const x = Number(p.x), y = Number(p.y);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+      const vRaw = p.visibility === undefined ? 1 : Number(p.visibility);
+      return { x: x * vw, y: y * vh, v: Number.isFinite(vRaw) ? vRaw : 0 };
+    }
+    function hipsUsable(lms, min = HUMAN_VALIDATION.coreVis) {
+      return !!(lms && visOk(lms[23], min) && visOk(lms[24], min));
+    }
+    function fallbackHipPoints(ls, rs) {
+      let ax = rs.x - ls.x, ay = rs.y - ls.y;
+      const sw = Math.hypot(ax, ay) || 1;
+      ax /= sw; ay /= sw;
+      let dx = -ay, dy = ax;
+      if (dy < 0) { dx = -dx; dy = -dy; } // hacia abajo en la imagen
+      const mid = { x: (ls.x + rs.x) / 2, y: (ls.y + rs.y) / 2 };
+      const cx = mid.x + dx * sw, cy = mid.y + dy * sw;
+      return [
+        { x: cx - ax * sw * 0.42, y: cy - ay * sw * 0.42 },
+        { x: cx + ax * sw * 0.42, y: cy + ay * sw * 0.42 }
+      ];
+    }
+    // Comprueba proporciones, visibilidad y coherencia del esqueleto antes de aceptar
+    // que lo detectado es una persona (y no un objeto, un cartel o una sombra).
+    function validateHumanPose(lms, vw, vh) {
+      const fail = (reason) => ({ ok: false, reason });
+      if (!Array.isArray(lms) || lms.length < 25 || !(vw > 0) || !(vh > 0)) return fail('sin_pose');
+      const H = HUMAN_VALIDATION;
+      const nose = posePoint(lms, 0, vw, vh), ls = posePoint(lms, 11, vw, vh), rs = posePoint(lms, 12, vw, vh);
+      const lh = posePoint(lms, 23, vw, vh), rh = posePoint(lms, 24, vw, vh);
+      if (!nose || !ls || !rs || !lh || !rh) return fail('landmarks');
+      let faceCues = 0;
+      for (const i of [0, 1, 2, 4, 5, 7, 8]) {
+        const p = posePoint(lms, i, vw, vh);
+        if (p && p.v >= H.faceVis) faceCues++;
+      }
+      if (nose.v < H.noseMinVis || faceCues < 3) return fail('rostro');
+      const shoulderAvg = (ls.v + rs.v) / 2;
+      if (Math.min(ls.v, rs.v) < H.coreVis || shoulderAvg < H.coreAvgVis) return fail('hombros');
+      const sw = Math.hypot(rs.x - ls.x, rs.y - ls.y);
+      if (sw < Math.min(vw, vh) * H.minShoulderFrac) return fail('muy_pequeno');
+      if (sw > vw * H.maxShoulderWidthFrac) return fail('muy_cerca');
+      if (Math.abs(rs.y - ls.y) > H.shoulderLevelRatio * sw) return fail('hombros_inclinados');
+      const midS = { x: (ls.x + rs.x) / 2, y: (ls.y + rs.y) / 2 };
+      const headUp = midS.y - nose.y;
+      if (headUp < 0.12 * sw || headUp > 2.6 * sw) return fail('cabeza_altura');
+      if (Math.abs(nose.x - midS.x) > 0.9 * sw) return fail('cabeza_centro');
+      const withHips = lh.v >= H.coreVis && rh.v >= H.coreVis;
+      if (withHips) {
+        const hw = Math.hypot(rh.x - lh.x, rh.y - lh.y);
+        if (hw < H.hipWidthMin * sw || hw > H.hipWidthMax * sw) return fail('cadera_ancho');
+        const midH = { x: (lh.x + rh.x) / 2, y: (lh.y + rh.y) / 2 };
+        const torsoH = midH.y - midS.y;
+        if (torsoH < H.torsoMinRatio * sw || torsoH > H.torsoMaxRatio * sw) return fail('torso_altura');
+        if (Math.abs(lh.y - rh.y) > 0.75 * Math.max(hw, 0.5 * sw)) return fail('cadera_inclinada');
+        if (Math.abs(midH.x - midS.x) > 0.65 * torsoH + 0.5 * sw) return fail('torso_ladeado');
+      } else {
+        // Medio cuerpo (sin cadera visible): exige al menos un brazo coherente con los hombros.
+        let armCues = 0;
+        for (const [si, ei, wi] of [[11, 13, 15], [12, 14, 16]]) {
+          const s = posePoint(lms, si, vw, vh), e = posePoint(lms, ei, vw, vh), wr = posePoint(lms, wi, vw, vh);
+          if (e && e.v >= 0.55) {
+            const d = Math.hypot(e.x - s.x, e.y - s.y);
+            if (d >= 0.3 * sw && d <= 2.5 * sw) armCues++;
+          }
+          if (wr && wr.v >= 0.55) {
+            const d = Math.hypot(wr.x - s.x, wr.y - s.y);
+            if (d >= 0.45 * sw && d <= 3.2 * sw) armCues++;
+          }
+        }
+        if (armCues < 1) return fail('medio_cuerpo');
+      }
+      return { ok: true, reason: 'ok', withHips, shoulderPx: sw, faceCues };
+    }
+
+    // Rectángulo del torso también válido con medio cuerpo (cadera estimada por los hombros).
     function torsoRect(lms, m) {
       const ls = lms[11], rs = lms[12], lh = lms[23], rh = lms[24];
-      if (!ls || !rs || !lh || !rh) return null;
-      const pts = [ls, rs, lh, rh].map((p) => lmToScreen(p, m));
+      if (!ls || !rs) return null;
+      const sls = lmToScreen(ls, m), srs = lmToScreen(rs, m);
+      let sLH, sRH;
+      if (hipsUsable(lms) && lh && rh) {
+        sLH = lmToScreen(lh, m); sRH = lmToScreen(rh, m);
+      } else {
+        [sLH, sRH] = fallbackHipPoints(sls, srs);
+      }
+      const pts = [sls, srs, sLH, sRH];
       return {
         minX: Math.min(pts[0].x, pts[1].x, pts[2].x, pts[3].x) - 0.04 * m.dw,
         maxX: Math.max(pts[0].x, pts[1].x, pts[2].x, pts[3].x) + 0.04 * m.dw,
@@ -741,12 +933,236 @@
       };
     }
 
-    function hasFreshPose(maxAge = 650) {
+    // ---------- Marca visual de jugadores (identidad) ----------
+    function markKey(room, id) { return normalizeRoom(room) + ':' + String(id || ''); }
+    function sanitizeMarkHist(arr) {
+      if (!Array.isArray(arr) || arr.length !== MARK.bins) return null;
+      const out = [];
+      let sum = 0;
+      for (let i = 0; i < MARK.bins; i++) {
+        const v = Number(arr[i]);
+        if (!Number.isFinite(v) || v < 0 || v > 1.5) return null;
+        out.push(v); sum += v;
+      }
+      if (!(sum > 0.7 && sum < 1.3)) return null;
+      return out.map((v) => v / sum);
+    }
+    function sanitizeMarkDescriptor(raw) {
+      if (!raw || typeof raw !== 'object') return null;
+      const torso = sanitizeMarkHist(raw.torso);
+      if (!torso) return null;
+      const legs = raw.legs == null ? null : sanitizeMarkHist(raw.legs);
+      return { torso, legs, at: Number(raw.at) || 0, name: String(raw.name || '').slice(0, 14) };
+    }
+    function loadPlayerMarks() {
+      playerMarks = new Map();
+      let obj = null;
+      try { const raw = safeStorageGet(MARK.storageKey); obj = raw ? JSON.parse(raw) : null; } catch { obj = null; }
+      if (!obj || typeof obj !== 'object') return;
+      const now = nowMs();
+      for (const [k, v] of Object.entries(obj)) {
+        if (typeof k !== 'string' || k.length > 90) continue;
+        const mark = sanitizeMarkDescriptor(v);
+        if (!mark) continue;
+        if (mark.at && now - mark.at > MARK.maxAgeDays * 86400000) continue;
+        playerMarks.set(k, mark);
+      }
+    }
+    function savePlayerMarks() {
+      try {
+        const obj = {};
+        const sorted = [...playerMarks.entries()].sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, MARK.maxEntries);
+        for (const [k, m] of sorted) {
+          obj[k] = {
+            torso: m.torso.map((v) => Math.round(v * 10000) / 10000),
+            legs: m.legs ? m.legs.map((v) => Math.round(v * 10000) / 10000) : null,
+            at: m.at, name: m.name
+          };
+        }
+        safeStorageSet(MARK.storageKey, JSON.stringify(obj));
+      } catch { /* almacenamiento no disponible */ }
+    }
+    function getMarkFor(playerId) {
+      return playerId ? (playerMarks.get(markKey(roomCode, playerId)) || null) : null;
+    }
+    function colorToMarkBin(r, g, b) {
+      const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+      const v = mx / 255;
+      const s = mx > 0 ? d / mx : 0;
+      if (s < 0.18 || v < 0.10) {
+        const idx = v < 0.25 ? 0 : v < 0.5 ? 1 : v < 0.75 ? 2 : 3;
+        return MARK.hueBins + idx;
+      }
+      let h;
+      if (mx === r) h = ((g - b) / d) % 6;
+      else if (mx === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h /= 6; if (h < 0) h += 1;
+      return Math.min(MARK.hueBins - 1, Math.floor(h * MARK.hueBins));
+    }
+    function finalizeMarkHist(counts) {
+      let total = 0;
+      for (const c of counts) total += c;
+      if (!total) return null;
+      const out = new Array(MARK.bins).fill(0);
+      const H = MARK.hueBins;
+      // Suavizado circular del tono: tolera pequeños cambios de luz y de matiz.
+      for (let i = 0; i < H; i++) out[i] = (0.25 * counts[(i + H - 1) % H] + 0.5 * counts[i] + 0.25 * counts[(i + 1) % H]) / total;
+      for (let i = H; i < MARK.bins; i++) out[i] = counts[i] / total;
+      return out;
+    }
+    function histIntersection(a, b) {
+      if (!a || !b) return 0;
+      let s = 0;
+      const n = Math.min(a.length, b.length);
+      for (let i = 0; i < n; i++) s += Math.min(a[i], b[i]);
+      return s;
+    }
+    function compareAppearance(markDesc, curDesc) {
+      if (!markDesc || !curDesc || !markDesc.torso || !curDesc.torso) return 0;
+      const ti = histIntersection(markDesc.torso, curDesc.torso);
+      if (markDesc.legs && curDesc.legs) return 0.72 * ti + 0.28 * histIntersection(markDesc.legs, curDesc.legs);
+      return ti;
+    }
+    // Toma una "huella" de color de la ropa (torso y muslos) usando los landmarks como máscara.
+    // `source` es el vídeo de la cámara (se permite otra fuente solo para pruebas en modo debug).
+    function captureAppearance(lms, source = video) {
+      const vw = source.videoWidth || source.width, vh = source.videoHeight || source.height;
+      if (!vw || !vh || !lms || lms.length < 25) return null;
+      if (source === video && video.readyState < 2) return null;
+      if (!markSampleCanvas) {
+        markSampleCanvas = document.createElement('canvas');
+        markSampleCtx = markSampleCanvas.getContext('2d', { willReadFrequently: true });
+      }
+      if (!markSampleCtx) return null;
+      const cw = 192, ch = Math.max(64, Math.round(cw * vh / vw));
+      if (markSampleCanvas.width !== cw || markSampleCanvas.height !== ch) { markSampleCanvas.width = cw; markSampleCanvas.height = ch; }
+      let data;
+      try {
+        markSampleCtx.drawImage(source, 0, 0, cw, ch);
+        data = markSampleCtx.getImageData(0, 0, cw, ch).data;
+      } catch { return null; }
+      const sx = cw / vw, sy = ch / vh;
+      const ls = posePoint(lms, 11, vw, vh), rs = posePoint(lms, 12, vw, vh);
+      if (!ls || !rs) return null;
+      const sw = Math.hypot(rs.x - ls.x, rs.y - ls.y);
+      if (!(sw > 1)) return null;
+      const withHips = hipsUsable(lms);
+      let lh, rh;
+      if (withHips) { lh = posePoint(lms, 23, vw, vh); rh = posePoint(lms, 24, vw, vh); }
+      if (!withHips || !lh || !rh) [lh, rh] = fallbackHipPoints(ls, rs);
+      const torsoCounts = new Array(MARK.bins).fill(0), legCounts = new Array(MARK.bins).fill(0);
+      let torsoN = 0, legN = 0;
+      const addSample = (vx, vy, counts, isLeg) => {
+        const x = Math.round(vx * sx), y = Math.round(vy * sy);
+        if (x < 0 || y < 0 || x >= cw || y >= ch) return;
+        const o = (y * cw + x) * 4;
+        if (data[o + 3] < 200) return;
+        const bin = colorToMarkBin(data[o], data[o + 1], data[o + 2]);
+        counts[bin]++;
+        if (isLeg) legN++; else torsoN++;
+      };
+      const lerpP = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+      const TL = lerpP(ls, rs, 0.14), TR = lerpP(ls, rs, 0.86);
+      const BL = lerpP(lh, rh, 0.14), BR = lerpP(lh, rh, 0.86);
+      for (let iy = 0; iy < 14; iy++) {
+        const v = (iy + 0.5) / 14;
+        for (let ix = 0; ix < 12; ix++) {
+          const u = (ix + 0.5) / 12;
+          const top = lerpP(TL, TR, u), bot = lerpP(BL, BR, u), pt = lerpP(top, bot, v);
+          addSample(pt.x, pt.y, torsoCounts, false);
+        }
+      }
+      const lk = posePoint(lms, 25, vw, vh), rk = posePoint(lms, 26, vw, vh);
+      if (withHips && lk && rk && lk.v >= 0.5 && rk.v >= 0.5) {
+        const legHalf = sw * 0.17;
+        const addLeg = (hip, knee) => {
+          const len = Math.hypot(knee.x - hip.x, knee.y - hip.y);
+          if (len < 0.35 * sw) return;
+          const ax = (knee.x - hip.x) / len, ay = (knee.y - hip.y) / len;
+          const px = -ay, py = ax;
+          for (let it = 0; it < 8; it++) {
+            const t = 0.18 + (it / 7) * 0.64;
+            const cx = hip.x + ax * len * t, cy = hip.y + ay * len * t;
+            for (let io = -2; io <= 2; io++) {
+              const off = (io / 2) * legHalf * 0.75;
+              addSample(cx + px * off, cy + py * off, legCounts, true);
+            }
+          }
+        };
+        addLeg(lh, lk); addLeg(rh, rk);
+      }
+      const torso = torsoN >= 50 ? finalizeMarkHist(torsoCounts) : null;
+      if (!torso) return null;
+      const legs = legN >= 24 ? finalizeMarkHist(legCounts) : null;
+      return { torso, legs };
+    }
+
+    function hasFreshPose(maxAge = HUMAN_VALIDATION.maxAgeMs) {
       return !!(lastLandmarks && lastLandmarksAt && (Date.now() - lastLandmarksAt) <= maxAge);
+    }
+    function hasFreshHuman(maxAge = HUMAN_VALIDATION.maxAgeMs) {
+      return !!(lastLandmarks && lastHumanEval && lastHumanEval.ok && lastHumanEval.confirmed && lastLandmarksAt && (Date.now() - lastLandmarksAt) <= maxAge);
+    }
+    function resetAimCaches(full = false) {
+      lastAimCtx = null; lastAimCtxAt = 0;
+      if (full) appearanceCache = { at: 0, descriptor: null };
+    }
+    function getSelectedTargetPlayer() {
+      if (!currentState || !selectedTargetId || sessionMode === 'practice') return null;
+      return currentState.players.find((p) => p.id === selectedTargetId && p.id !== myId && p.alive) || null;
+    }
+    // Decide si la persona detectada es el objetivo seleccionado, otro jugador marcado,
+    // una persona sin marcar o simplemente una pose no válida.
+    function getAimContext(forceFresh = false) {
+      const now = nowMs();
+      if (!forceFresh && lastAimCtx && now - lastAimCtxAt < MARK.cacheMs) return lastAimCtx;
+      let c;
+      if (!hasFreshHuman()) {
+        c = { state: 'no_pose' };
+      } else if (sessionMode === 'practice') {
+        c = { state: 'target', target: null, similarity: 1, practice: true };
+      } else if (!isNetwork() || !inSession) {
+        c = { state: 'no_pose' };
+      } else {
+        const target = getSelectedTargetPlayer();
+        if (!target) c = { state: 'no_target' };
+        else if (injectedAim && DEBUG) c = { state: 'target', target, similarity: 1, debugBypass: true };
+        else {
+          const mark = getMarkFor(target.id);
+          if (!mark) c = { state: 'unmarked', target };
+          else {
+            if (forceFresh || !appearanceCache.at || now - appearanceCache.at >= MARK.refreshMs) {
+              appearanceCache = { at: now, descriptor: captureAppearance(lastLandmarks) };
+            }
+            const cur = appearanceCache.descriptor;
+            if (!cur) c = { state: 'no_frame', target };
+            else {
+              const sim = compareAppearance(mark, cur);
+              if (sim >= MARK.threshold) c = { state: 'target', target, similarity: sim };
+              else {
+                let other = null;
+                for (const p of (currentState ? currentState.players : [])) {
+                  if (p.id === myId || p.id === target.id || !p.alive) continue;
+                  const m = getMarkFor(p.id);
+                  if (!m) continue;
+                  const s = compareAppearance(m, cur);
+                  if (s >= MARK.threshold && (!other || s > other.similarity)) other = { target: p, similarity: s };
+                }
+                c = other
+                  ? { state: 'other', target, other: other.target, otherSimilarity: other.similarity, similarity: sim }
+                  : { state: 'intruder', target, similarity: sim };
+              }
+            }
+          }
+        }
+      }
+      lastAimCtx = c; lastAimCtxAt = now;
+      return c;
     }
 
     function checkHit() {
-      if (!hasFreshPose()) return null;
+      if (!hasFreshPose() || !hasFreshHuman()) return null;
       const m = getVideoMapping();
       if (!m) return null;
       const w = WEAPONS[currentWeaponKey];
@@ -775,17 +1191,8 @@
       return null;
     }
 
-    function redrawOverlay() {
-      if (!ctx) return;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, viewW, viewH);
-      const lms = lastLandmarks;
-      if (!lms) return;
-      const m = getVideoMapping();
-      if (!m) return;
-      const w = WEAPONS[currentWeaponKey];
+    function drawTargetZones(lms, m, w) {
       const radiusPx = w.radius * m.min;
-
       // Torso (amarillo)
       const tr = torsoRect(lms, m);
       if (tr) {
@@ -822,6 +1229,93 @@
         ctx.stroke();
       }
     }
+    function drawAimLabel(lms, m, color, text) {
+      if (!text) return;
+      const ls = lms[11], rs = lms[12], nose = lms[0];
+      let ax = 0, ay = 0, n = 0;
+      if (ls) { const s = lmToScreen(ls, m); ax += s.x; ay += s.y; n++; }
+      if (rs) { const s = lmToScreen(rs, m); ax += s.x; ay += s.y; n++; }
+      if (!n) return;
+      ax /= n; ay /= n;
+      if (nose) { const s = lmToScreen(nose, m); ay = Math.min(ay, s.y); }
+      ctx.save();
+      ctx.font = '800 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+      ctx.textBaseline = 'middle';
+      const tw = ctx.measureText(text).width;
+      const padX = 9, bh = 24, bw = tw + padX * 2;
+      const x = clamp(ax - bw / 2, 6, Math.max(6, viewW - bw - 6));
+      let y = ay - bh - 12;
+      if (y < 8) y = Math.max(8, Math.min(viewH - bh - 8, ay + 42));
+      const r = 7;
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + bw, y, x + bw, y + bh, r);
+      ctx.arcTo(x + bw, y + bh, x, y + bh, r);
+      ctx.arcTo(x, y + bh, x, y, r);
+      ctx.arcTo(x, y, x + bw, y, r);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(5, 10, 18, 0.86)'; ctx.fill();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = color; ctx.stroke();
+      ctx.fillStyle = color; ctx.textAlign = 'left';
+      ctx.fillText(text, x + padX, y + bh / 2 + 0.5);
+      ctx.restore();
+    }
+    function drawPersonHint(lms, m, color, text) {
+      const tr = torsoRect(lms, m);
+      if (tr) {
+        ctx.save();
+        ctx.setLineDash([8, 6]);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = color;
+        ctx.fillStyle = 'rgba(8, 12, 20, 0.08)';
+        ctx.fillRect(tr.minX, tr.minY, tr.maxX - tr.minX, tr.maxY - tr.minY);
+        ctx.strokeRect(tr.minX, tr.minY, tr.maxX - tr.minX, tr.maxY - tr.minY);
+        ctx.restore();
+      }
+      drawAimLabel(lms, m, color, text);
+    }
+
+    function redrawOverlay() {
+      if (!ctx) return;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, viewW, viewH);
+      const lms = lastLandmarks;
+      if (!lms || !hasFreshHuman()) return;
+      const m = getVideoMapping();
+      if (!m) return;
+      const w = WEAPONS[currentWeaponKey];
+      if (markMode) {
+        const target = getMarkTarget();
+        if (!target) return;
+        drawTargetZones(lms, m, w);
+        drawAimLabel(lms, m, target.color || '#00ff88', `MARCAR A ${target.name} · pulsa CAPTURAR`);
+        return;
+      }
+      const aim = getAimContext();
+      switch (aim.state) {
+        case 'target':
+          drawTargetZones(lms, m, w);
+          if (aim.practice) drawAimLabel(lms, m, '#22d3ee', 'BLANCO');
+          else if (aim.target) drawAimLabel(lms, m, '#00ff88', `OBJETIVO MARCADO: ${aim.target.name}${aim.debugBypass ? ' (debug)' : ''}`);
+          break;
+        case 'unmarked':
+          drawPersonHint(lms, m, '#facc15', `SIN MARCAR: ${aim.target.name} · pulsa MARCAR`);
+          break;
+        case 'other':
+          drawPersonHint(lms, m, '#fb923c', `ES ${aim.other.name} · NO ES TU OBJETIVO`);
+          break;
+        case 'intruder':
+          drawPersonHint(lms, m, '#ff3b5c', 'PERSONA NO MARCADA');
+          break;
+        case 'no_frame':
+          drawPersonHint(lms, m, '#94a3b8', 'NO SE PUDO LEER LA CÁMARA');
+          break;
+        case 'no_target':
+          drawPersonHint(lms, m, '#94a3b8', 'SIN OBJETIVO');
+          break;
+        default: break;
+      }
+    }
 
     // ---------- Cámara ----------
     const CAMERA_ATTEMPTS = [
@@ -850,6 +1344,11 @@
       try { video.srcObject = null; } catch { /* ignore */ }
       lastLandmarks = null;
       lastLandmarksAt = 0;
+      lastRawLandmarksAt = 0;
+      lastHumanEval = { ok: false, confirmed: false, reason: 'sin_pose', at: 0 };
+      poseValidStreak = 0;
+      injectedAim = false;
+      resetAimCaches(true);
       isMirrored = false;
       video.classList.remove('mirror');
       redrawOverlay();
@@ -1118,7 +1617,7 @@
       }
 
       return {
-        connect() {
+        connect(timeoutMs = 12000) {
           return new Promise((resolve, reject) => {
             try {
               if (!window.supabase || typeof window.supabase.createClient !== 'function') throw new Error('La librería de Supabase no está cargada.');
@@ -1134,7 +1633,7 @@
                 closedByUser = true;
                 settleErr(new Error('Tiempo de espera agotado conectando con Supabase Realtime.'));
               }
-            }, 12000);
+            }, Math.max(1500, timeoutMs));
             openChannel();
           });
         },
@@ -1159,9 +1658,20 @@
     }
 
     // ---------- Configuración Supabase ----------
-    function cleanSupaUrl(u) { return String(u || '').trim().replace(/\/+$/, ''); }
+    // Acepta la URL base del proyecto o cualquier URL copiada con ruta (p. ej. .../rest/v1/)
+    // y la reduce siempre al origen: https://tuproyecto.supabase.co
+    function cleanSupaUrl(u) {
+      let s = String(u || '').trim();
+      if (!s) return '';
+      if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) s = 'https://' + s;
+      try {
+        const parsed = new URL(s);
+        if (!/^https?:$/.test(parsed.protocol)) return s.replace(/\/+$/, '');
+        return parsed.origin;
+      } catch { return s.replace(/\/+$/, ''); }
+    }
     function cleanSupaKey(k) { return String(k || '').trim(); }
-    function isValidSupaUrl(url) { return /^https?:\/\/[^\s]+$/i.test(url) && !/TU_SUPABASE/i.test(url); }
+    function isValidSupaUrl(url) { return /^https?:\/\/[^/\s]+$/i.test(url) && !/TU_SUPABASE/i.test(url); }
     function isValidSupaKey(key) { return key.length >= 20 && !/\s/.test(key) && !/TU_SUPABASE/i.test(key); }
 
     function getSupabaseConfig() {
@@ -1176,6 +1686,8 @@
       const c = window.APP_CONFIG || {};
       const url = cleanSupaUrl(c.SUPABASE_URL), key = cleanSupaKey(c.SUPABASE_ANON_KEY);
       if (isValidSupaUrl(url) && isValidSupaKey(key)) return { url, key, source: 'config' };
+      const bUrl = cleanSupaUrl(BUILTIN_SUPABASE.url), bKey = cleanSupaKey(BUILTIN_SUPABASE.key);
+      if (isValidSupaUrl(bUrl) && isValidSupaKey(bKey)) return { url: bUrl, key: bKey, source: 'builtin' };
       return null;
     }
 
@@ -1196,8 +1708,10 @@
       if (requested === 'practice') return 'practice';
       if (requested === 'local') return 'local';
       if (requested === 'online') return 'online';
-      if (relayAvailable) return 'local';
+      // Automático: internet (Supabase) si está configurado; si no, red local; si no, práctica.
+      // Si Supabase falla al conectar, joinGame reintenta automáticamente por red local.
       if (getSupabaseConfig()) return 'online';
+      if (relayAvailable) return 'local';
       return 'practice';
     }
 
@@ -1667,6 +2181,96 @@
     }
 
     // ============================================================
+    // 7b. MARCAR JUGADORES EN CÁMARA (identidad)
+    // ============================================================
+    function getMarkTarget() {
+      if (!currentState || !markModeTargetId) return null;
+      return currentState.players.find((p) => p.id === markModeTargetId) || null;
+    }
+    function cancelMarkCloseTimer() {
+      if (markCloseTimer) { clearTimeout(markCloseTimer); markCloseTimer = null; }
+    }
+    function openMarkMode() {
+      if (sessionMode === 'practice' || !isNetwork() || !currentState || currentState.phase !== 'playing') {
+        if (isNetwork() && currentState && currentState.phase === 'waiting') showToast('LA RONDA AÚN NO HA EMPEZADO', '#facc15', 900);
+        return;
+      }
+      const target = getSelectedTargetPlayer();
+      if (!target) { showToast('SIN OBJETIVO', '#facc15', 800); return; }
+      if (markMode && markModeTargetId === target.id) { closeMarkMode(); return; }
+      cancelMarkCloseTimer();
+      markMode = true;
+      markModeTargetId = target.id;
+      markPanel.classList.add('show');
+      document.body.classList.add('marking');
+      lastMarkPanelAt = 0;
+      updateMarkPanel();
+      updateHUD();
+      redrawOverlay();
+      playTone(620, 880, 0.08, 'triangle', 0.18);
+    }
+    function closeMarkMode() {
+      cancelMarkCloseTimer();
+      if (!markMode && !markPanel.classList.contains('show')) return;
+      markMode = false; markModeTargetId = null;
+      markPanel.classList.remove('show');
+      document.body.classList.remove('marking');
+      updateHUD();
+      redrawOverlay();
+    }
+    function updateMarkPanel() {
+      if (!markMode) return;
+      const target = getMarkTarget();
+      if (!target) { closeMarkMode(); return; }
+      markNameEl.textContent = target.name;
+      markNameEl.style.color = target.color || '#e2e8f0';
+      const ready = hasFreshHuman();
+      const hasMark = !!getMarkFor(target.id);
+      let status, cls;
+      if (ready) { status = `Persona detectada: ${target.name} está en cámara. Pulsa CAPTURAR MARCA.`; cls = 'ok'; }
+      else if (lastLandmarks) { status = 'Hay una figura, pero aún no se confirma como persona. Acércate y muestra el cuerpo completo o medio cuerpo.'; cls = 'warn'; }
+      else { status = 'Apunta la cámara al rival seleccionado (buena luz, cuerpo visible).'; cls = ''; }
+      if (hasMark) status += ' Ya hay una marca guardada; al capturar se reemplaza.';
+      markStatusEl.textContent = status;
+      markStatusEl.className = 'mark-status' + (cls ? ' ' + cls : '');
+      btnMarkCapture.disabled = !ready;
+      btnMarkClear.disabled = !hasMark;
+    }
+    function captureMark() {
+      if (!markMode) return;
+      const target = getMarkTarget();
+      if (!target) { closeMarkMode(); return; }
+      if (!hasFreshHuman()) { showToast('NO HAY UNA PERSONA VÁLIDA EN CÁMARA', '#facc15', 1200); updateMarkPanel(); return; }
+      const cur = captureAppearance(lastLandmarks);
+      if (!cur || !cur.torso) { showToast('NO SE PUDO CAPTURAR · ACÉRCATE MÁS', '#ff3b5c', 1400); return; }
+      playerMarks.set(markKey(roomCode, target.id), { torso: cur.torso, legs: cur.legs || null, at: nowMs(), name: target.name });
+      savePlayerMarks();
+      markRev++;
+      resetAimCaches(true);
+      playTone(880, 1320, 0.14, 'triangle', 0.28);
+      showToast(`RIVAL MARCADO: ${target.name}`, '#00ff88', 1500);
+      updateMarkPanel();
+      renderLists(true);
+      updateHUD();
+      redrawOverlay();
+      cancelMarkCloseTimer();
+      markCloseTimer = setTimeout(() => { if (markMode && markModeTargetId === target.id) closeMarkMode(); }, 900);
+    }
+    function clearMark() {
+      if (!markMode) return;
+      const target = getMarkTarget();
+      if (!target) { closeMarkMode(); return; }
+      const had = playerMarks.delete(markKey(roomCode, target.id));
+      if (had) { savePlayerMarks(); markRev++; resetAimCaches(true); }
+      playTone(320, 190, 0.12, 'square', 0.18);
+      showToast(had ? 'MARCA BORRADA' : 'NO HAY MARCA GUARDADA', had ? '#facc15' : '#94a3b8', 1100);
+      updateMarkPanel();
+      renderLists(true);
+      updateHUD();
+      redrawOverlay();
+    }
+
+    // ============================================================
     // 8. APLICAR ESTADO + INTERFAZ DE JUEGO
     // ============================================================
     function meInState(st) {
@@ -1770,6 +2374,11 @@
       if (!selectedTargetId || !aliveEnemies.some((p) => p.id === selectedTargetId)) {
         selectedTargetId = aliveEnemies.length ? aliveEnemies[0].id : null;
       }
+      resetAimCaches(true);
+      if (markMode) {
+        const mt = getMarkTarget();
+        if (!mt || !mt.alive || st.phase !== 'playing' || mt.id !== selectedTargetId) closeMarkMode();
+      }
 
       // Feedback de impactos (una sola vez por evento)
       if (st.lastHit) {
@@ -1844,8 +2453,8 @@
       }
 
       const canPlay = practiceOn || (!!st && st.phase === 'playing' && !!meP && meP.alive && !!target);
-      btnFire.disabled = !canPlay;
-      btnReload.disabled = !canPlay;
+      btnFire.disabled = !canPlay || markMode;
+      btnReload.disabled = !canPlay || markMode;
       btnReset.style.display = practiceOn ? '' : 'none';
     }
 
@@ -1854,7 +2463,7 @@
       if (sessionMode === 'practice') return `practice|${practice.hp}|${practice.kills}`;
       const st = currentState;
       if (!st) return 'none';
-      return `${st.phase}|${st.round}|${selectedTargetId}|` + st.players.map((p) => `${p.id}:${p.name}:${p.color}:${p.hp}:${p.alive ? 1 : 0}:${p.score}:${p.kills}:${p.deaths}`).join(',');
+      return `${st.phase}|${st.round}|${selectedTargetId}|${markRev}|` + st.players.map((p) => `${p.id}:${p.name}:${p.color}:${p.hp}:${p.alive ? 1 : 0}:${p.score}:${p.kills}:${p.deaths}`).join(',');
     }
 
     function renderLists(force) {
@@ -1878,10 +2487,15 @@
           ? 'Comparte el código de sala: la ronda empieza con 2 o más jugadores.'
           : 'Sin rivales disponibles.'}</div>`;
       } else {
-        targetsEl.innerHTML = others.map((p) => {
+        const sel = st.phase === 'playing' ? getSelectedTargetPlayer() : null;
+        const selMarked = !!(sel && getMarkFor(sel.id));
+        const markChip = sel ? `<button type="button" class="mark-chip${selMarked ? ' marked' : ''}" data-action="mark" style="--pc:${selMarked ? '#00ff88' : '#facc15'}" title="${selMarked ? 'Volver a marcar en cámara a ' + esc(sel.name) : 'Marcar en cámara a ' + esc(sel.name)}">
+            <span class="dot"></span><span class="mname">${selMarked ? 'REMARCAR' : 'MARCAR'} ${esc(sel.name)}</span><span class="msym">${selMarked ? '✓' : '◎'}</span></button>` : '';
+        targetsEl.innerHTML = markChip + others.map((p) => {
           const active = p.id === selectedTargetId && p.alive;
           const hp = clamp(p.hp, 0, 100);
-          return `<button type="button" class="target-chip${active ? ' active' : ''}${p.alive ? '' : ' dead'}" data-id="${esc(p.id)}" style="--pc:${esc(p.color)}" title="${esc(p.name)} · ${hp} HP">
+          const marked = !!getMarkFor(p.id);
+          return `<button type="button" class="target-chip${active ? ' active' : ''}${p.alive ? '' : ' dead'}${marked ? ' marked' : ''}" data-id="${esc(p.id)}" style="--pc:${esc(p.color)}" title="${esc(p.name)} · ${hp} HP · ${marked ? 'marcado en cámara' : 'sin marcar'}">
             <span class="dot"></span><span class="tname">${esc(p.name)}</span><span class="thp">${p.alive ? hp : '✕'}</span>
             <span class="tbar"><i style="width:${hp}%"></i></span></button>`;
         }).join('');
@@ -2081,7 +2695,7 @@
     }
 
     function fire() {
-      if (!inSession || joinBusy) return;
+      if (!inSession || joinBusy || markMode) return;
       if (sessionMode === 'practice') {
         if (practice.hp <= 0) { showToast('BLANCO DERROTADO · espera…', '#facc15', 600); return; }
       } else {
@@ -2110,7 +2724,36 @@
       vibrate(50);
       flashScreen(flash, 0.32, 90);
 
+      // Primero se verifica que lo que hay en cámara es una persona real y que es
+      // exactamente el rival seleccionado (marcado). Si no, el disparo no quita vida a nadie.
+      const aim = getAimContext(true);
       const fresh = hasFreshPose();
+      if (aim.state !== 'target') {
+        if (aim.state === 'unmarked') {
+          lastZoneText = 'SIN MARCA';
+          showToast(`MARCA PRIMERO A ${aim.target.name} (botón MARCAR)`, '#facc15', 1500);
+        } else if (aim.state === 'other') {
+          lastZoneText = 'OTRO JUGADOR';
+          showToast(`ES ${aim.other.name} · NO ES TU OBJETIVO`, '#fb923c', 1500);
+        } else if (aim.state === 'intruder') {
+          lastZoneText = 'NO MARCADA';
+          showToast('PERSONA NO MARCADA · NO CUENTA', '#ff3b5c', 1400);
+        } else if (aim.state === 'no_frame') {
+          lastZoneText = 'SIN LECTURA';
+          showToast('NO SE PUDO LEER LA CÁMARA', '#94a3b8', 1000);
+        } else if (aim.state === 'no_target') {
+          lastZoneText = 'SIN OBJETIVO';
+          showToast('SIN OBJETIVO', '#facc15', 800);
+        } else {
+          lastZoneText = 'SIN DETECCIÓN';
+          showToast('SIN DETECCIÓN DE POSE', '#94a3b8', 800);
+        }
+        if (['unmarked', 'other', 'intruder'].includes(aim.state)) playTone(190, 120, 0.1, 'square', 0.18);
+        updateHUD();
+        redrawOverlay();
+        return;
+      }
+
       const hit = checkHit();
       if (hit) {
         hits++;
@@ -2243,6 +2886,9 @@
       localRoundOverAt = 0;
       autoNextMs = TIMING.autoNext;
       lastRejoinSentAt = 0;
+      closeMarkMode();
+      markRev++;
+      resetAimCaches(true);
       peers.clear(); presence.clear(); hostArchive.clear(); hostLastHitAt.clear();
       shots = 0; hits = 0; lastShotAt = 0; lastZoneText = '-';
       cancelReload();
@@ -2306,6 +2952,9 @@
         peers.clear(); presence.clear(); hostArchive.clear(); hostLastHitAt.clear();
         selectedTargetId = null; seenHitId = null; lastStateSig = '';
         localRoundOverAt = 0; joinRejected = false; joinStartedAt = 0;
+        closeMarkMode();
+        markRev++;
+        resetAimCaches(true);
         sessionMode = null;
         closeBoard();
         hideOverlays();
@@ -2363,14 +3012,19 @@
       const mode = resolveMode(requested);
       const cfg = getSupabaseConfig();
       const parts = [];
-      if (requested === 'auto') parts.push(`Modo automático → ${modeLabel(mode)}.`);
+      if (requested === 'auto') {
+        if (mode === 'online') parts.push('Modo automático → En línea (Supabase)' + (relayAvailable ? ', con respaldo en red local (LAN).' : '.'));
+        else if (mode === 'local') parts.push('Modo automático → Red local (LAN).');
+        else parts.push('Modo automático → Práctica (1 jugador).');
+      }
       if (mode === 'local') {
         if (relayAvailable) parts.push('Servidor LAN detectado.');
         else parts.push('Servidor LAN no detectado: ejecuta iniciar-servidor.bat y abre la URL que muestra.');
       } else if (mode === 'online') {
-        if (cfg) parts.push(cfg.source === 'config' ? 'Supabase configurado en config.js.' : 'Supabase configurado en este dispositivo.');
+        if (cfg) parts.push(cfg.source === 'config' ? 'Supabase configurado en config.js.' : cfg.source === 'builtin' ? 'Supabase configurado en la página (automático en cualquier dispositivo).' : 'Supabase configurado en este dispositivo.');
         else parts.push('Falta configurar Supabase (URL + clave anon) en "Configurar modo online" o en config.js.');
-      } else {
+        if (requested === 'auto' && relayAvailable) parts.push('Servidor LAN detectado como respaldo.');
+      } else if (requested !== 'auto') {
         parts.push('Práctica local: 1 jugador, sin red. Apunta y dispara al blanco.');
       }
       parts.push(aiStatusLabel() + '.');
@@ -2387,7 +3041,9 @@
       const c = window.APP_CONFIG || {};
       if (cfg) st.textContent = cfg.source === 'config'
         ? 'Usando los valores de config.js. Si guardas aquí, se usarán los de este dispositivo.'
-        : 'Configuración guardada en este dispositivo.';
+        : cfg.source === 'builtin'
+          ? 'Usando las credenciales incluidas en la página (se conecta automáticamente en cualquier dispositivo). Si guardas aquí, se usarán las de este dispositivo.'
+          : 'Configuración guardada en este dispositivo.';
       else if (cleanSupaUrl(c.SUPABASE_URL) || cleanSupaKey(c.SUPABASE_ANON_KEY)) st.textContent = 'config.js tiene valores incompletos o de ejemplo. Corrígelos o guárdalos aquí.';
       else st.textContent = 'Sin configurar. El modo online no funcionará hasta guardar una URL y una clave válidas.';
     }
@@ -2408,15 +3064,17 @@
       btnJoin.textContent = 'COMPROBANDO…';
       setLobbyStatus('Comprobando conexión…', '');
 
+      let mode = 'practice';
+      let fallbackToast = '';
       try {
         if (requested === 'auto' || requested === 'local') { relayAvailable = await probeRelay(); relayProbed = true; }
-        const mode = resolveMode(requested);
-        const selectedMode = $('modeSelect').value;
+        mode = resolveMode(requested);
+        const cfg = mode === 'online' ? getSupabaseConfig() : null;
 
-        if (selectedMode === 'local' && !relayAvailable) {
+        if (requested === 'local' && !relayAvailable) {
           throw new Error('No se encontró el servidor local. Ejecuta iniciar-servidor.bat y abre la página desde http://localhost:8080 (o https://IP:8443 en móviles).');
         }
-        if (mode === 'online' && !getSupabaseConfig()) {
+        if (requested === 'online' && !cfg) {
           $('supabaseDetails').open = true;
           throw new Error('Falta configurar Supabase (URL + clave anon). Abre "Configurar modo online" o edita config.js.');
         }
@@ -2425,18 +3083,52 @@
         setLobbyStatus('Iniciando cámara y motor de IA…', '');
         await Promise.all([startCamera(), ensurePose()]);
 
-        const cfg = mode === 'online' ? getSupabaseConfig() : null;
-        if (mode === 'local') {
-          btnJoin.textContent = 'CONECTANDO…';
+        btnJoin.textContent = 'CONECTANDO…';
+        if (mode === 'online') {
+          setLobbyStatus('Conectando con Supabase Realtime…', '');
+          try {
+            await loadSupabaseLib();
+            const onlineTransport = createSupabaseTransport(room, cfg, transportHandlers());
+            transport = onlineTransport;
+            try {
+              // En automático esperamos menos tiempo antes de probar el respaldo LAN.
+              await onlineTransport.connect(requested === 'auto' ? 6000 : 12000);
+            } catch (onlineErr) {
+              try { onlineTransport.disconnect(); } catch { /* ignore */ }
+              if (transport === onlineTransport) transport = null;
+              throw onlineErr;
+            }
+          } catch (onlineErr) {
+            if (requested === 'auto' && relayAvailable) {
+              mode = 'local';
+              setLobbyStatus('Supabase no respondió; usando la red local (LAN)…', '');
+              transport = createLocalTransport(room, transportHandlers());
+              try {
+                await transport.connect();
+              } catch (localErr) {
+                throw new Error('No se pudo conectar ni a Supabase (' + ((onlineErr && onlineErr.message) || 'error') + ') ni a la red local (' + ((localErr && localErr.message) || 'error') + ').');
+              }
+              fallbackToast = 'Sin conexión a Supabase: entraste por red local (LAN).';
+            } else {
+              throw onlineErr;
+            }
+          }
+        } else if (mode === 'local') {
           setLobbyStatus('Conectando con el servidor local…', '');
           transport = createLocalTransport(room, transportHandlers());
-          await transport.connect();
-        } else if (mode === 'online') {
-          btnJoin.textContent = 'CONECTANDO…';
-          setLobbyStatus('Conectando con Supabase Realtime…', '');
-          await loadSupabaseLib();
-          transport = createSupabaseTransport(room, cfg, transportHandlers());
-          await transport.connect();
+          try {
+            await transport.connect();
+          } catch (localErr) {
+            if (requested === 'auto') {
+              // Último recurso del modo automático: práctica local.
+              try { transport.disconnect(); } catch { /* ignore */ }
+              transport = null;
+              mode = 'practice';
+              fallbackToast = 'Sin red local: entraste en modo Práctica.';
+            } else {
+              throw localErr;
+            }
+          }
         }
 
         lobby.classList.add('hidden');
@@ -2445,6 +3137,7 @@
         btnJoin.disabled = false;
         btnJoin.textContent = 'ENTRAR A LA PARTIDA';
         await beginSession(mode);
+        if (fallbackToast) showToast(fallbackToast, '#facc15', 2600);
       } catch (err) {
         joinBusy = false;
         btnJoin.disabled = false;
@@ -2476,6 +3169,9 @@
     btnReset.addEventListener('click', resetPractice);
     $('btnLeave').addEventListener('click', () => leaveSession());
     $('btnWaitLeave').addEventListener('click', () => leaveSession());
+    btnMarkCapture.addEventListener('click', captureMark);
+    btnMarkClear.addEventListener('click', clearMark);
+    $('btnMarkClose').addEventListener('click', closeMarkMode);
 
     $('btnBoard').addEventListener('click', () => {
       if (boardModal.classList.contains('show')) closeBoard(); else openBoard();
@@ -2503,13 +3199,17 @@
     });
 
     targetsEl.addEventListener('click', (e) => {
-      const btn = e.target && e.target.closest ? e.target.closest('.target-chip') : null;
+      const closest = (sel) => (e.target && e.target.closest ? e.target.closest(sel) : null);
+      if (closest('.mark-chip')) { openMarkMode(); return; }
+      const btn = closest('.target-chip');
       if (!btn || sessionMode === 'practice' || !currentState) return;
       if (currentState.phase !== 'playing') return;
       const id = btn.dataset.id;
       const p = currentState.players.find((x) => x.id === id && x.id !== myId && x.alive);
       if (!p) return;
+      if (selectedTargetId !== id) closeMarkMode();
       selectedTargetId = id;
+      resetAimCaches(true);
       renderLists(true);
       updateHUD();
       playTone(600, 720, 0.05, 'triangle', 0.12);
@@ -2568,6 +3268,7 @@
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         if (boardModal.classList.contains('show')) closeBoard();
+        else if (markMode) closeMarkMode();
         return;
       }
       if (!inSession || boardModal.classList.contains('show')) return;
@@ -2596,8 +3297,16 @@
     // 13. ARRANQUE + HOOK DE DEPURACIÓN (?debug=1)
     // ============================================================
     if (DEBUG) {
+      const summarizeAim = (c) => ({
+        state: c.state,
+        target: c.target ? c.target.name : null,
+        other: c.other ? c.other.name : null,
+        similarity: typeof c.similarity === 'number' ? Math.round(c.similarity * 1000) / 1000 : null,
+        debugBypass: !!c.debugBypass
+      });
       window.__LT__ = {
         snapshot() {
+          const aim = getAimContext();
           return {
             inSession, sessionMode, roomCode, amHost, myId, name: me.name,
             poseStatus, poseBase, cameraRunning, videoW: video.videoWidth, videoH: video.videoHeight, mirror: isMirrored,
@@ -2607,9 +3316,9 @@
             ammo: { ...ammoByWeapon }, weapon: currentWeaponKey, practice: { ...practice },
             overlays: {
               wait: waitOverlay.classList.contains('show'), round: roundOverlay.classList.contains('show'),
-              board: boardModal.classList.contains('show'), roundTitle: $('roundTitle').textContent,
-              roundReason: $('roundReason').textContent, countdown: $('roundCountdown').textContent,
-              waitTitle: $('waitTitle').textContent
+              board: boardModal.classList.contains('show'), mark: markPanel.classList.contains('show'),
+              roundTitle: $('roundTitle').textContent, roundReason: $('roundReason').textContent,
+              countdown: $('roundCountdown').textContent, waitTitle: $('waitTitle').textContent
             },
             lobbyVisible: !lobby.classList.contains('hidden'),
             lobbyStatus: connStatus.textContent, lobbyStatusClass: connStatus.className,
@@ -2619,7 +3328,14 @@
             roundLbl: $('roundLbl').textContent, phaseLbl: $('phaseLbl').textContent,
             myNameLbl: $('myNameLbl').textContent,
             targetChipCount: targetsEl.querySelectorAll('.target-chip').length,
-            freshPose: hasFreshPose(), peers: peers.size,
+            markChipCount: targetsEl.querySelectorAll('.mark-chip').length,
+            freshPose: hasFreshPose(), freshHuman: hasFreshHuman(),
+            humanEval: lastHumanEval ? { ok: !!lastHumanEval.ok, confirmed: !!lastHumanEval.confirmed, reason: lastHumanEval.reason || '', streak: lastHumanEval.streak | 0 } : null,
+            aim: summarizeAim(aim), markMode,
+            selectedMarked: !!getMarkFor(selectedTargetId), marksCount: playerMarks.size,
+            markName: markNameEl.textContent, markStatus: markStatusEl.textContent,
+            markCaptureDisabled: btnMarkCapture.disabled, fireDisabled: btnFire.disabled,
+            peers: peers.size,
             hostLastHeardAge: hostLastHeard ? nowMs() - hostLastHeard : -1
           };
         },
@@ -2636,17 +3352,98 @@
             lm[0] = mk(0.05, 0.4, 1);
             lm[13] = mk(0.5, 0.5, 1);
           }
+          const now = nowMs();
+          injectedAim = true;
           lastLandmarks = lm;
-          lastLandmarksAt = nowMs();
+          lastLandmarksAt = now;
+          lastRawLandmarksAt = now;
+          poseValidStreak = HUMAN_VALIDATION.confirmFrames;
+          lastHumanEval = { ok: true, confirmed: true, reason: 'inyectado', at: now, streak: poseValidStreak, injected: true };
+          resetAimCaches();
           redrawOverlay();
           return zone;
         },
-        clearAim() { lastLandmarks = null; lastLandmarksAt = 0; redrawOverlay(); },
+        injectPerson(zone = 'CABEZA') {
+          // Pose humana realista (pasa el filtro y NO usa el atajo de debug): sirve para
+          // probar el marcado y la verificación de identidad con la cámara simulada.
+          const mk = (x, y, v = 1) => ({ x, y, z: 0, visibility: v });
+          const lm = Array.from({ length: 33 }, () => mk(0.02, 0.02, 0.05));
+          const setHead = (cx, cy) => {
+            lm[0] = mk(cx, cy, 0.98);
+            lm[1] = mk(cx - 0.018, cy - 0.02, 0.95); lm[2] = mk(cx - 0.03, cy - 0.012, 0.95);
+            lm[4] = mk(cx + 0.018, cy - 0.02, 0.95); lm[5] = mk(cx + 0.03, cy - 0.012, 0.95);
+            lm[7] = mk(cx - 0.065, cy, 0.92); lm[8] = mk(cx + 0.065, cy, 0.92);
+          };
+          if (zone === 'EXTREMIDAD') {
+            setHead(0.74, 0.24);
+            lm[11] = mk(0.62, 0.36, 0.95); lm[12] = mk(0.86, 0.36, 0.95);
+            lm[23] = mk(0.66, 0.62, 0.95); lm[24] = mk(0.82, 0.62, 0.95);
+            lm[13] = mk(0.5, 0.5, 0.98); lm[15] = mk(0.48, 0.62, 0.9);
+            lm[14] = mk(0.84, 0.5, 0.9); lm[16] = mk(0.82, 0.62, 0.9);
+            lm[25] = mk(0.67, 0.82, 0.9); lm[26] = mk(0.81, 0.82, 0.9);
+          } else if (zone === 'CABEZA') {
+            setHead(0.5, 0.5);
+            lm[11] = mk(0.40, 0.62, 0.95); lm[12] = mk(0.60, 0.62, 0.95);
+            lm[23] = mk(0.43, 0.82, 0.95); lm[24] = mk(0.57, 0.82, 0.95);
+            lm[13] = mk(0.37, 0.74, 0.9); lm[14] = mk(0.63, 0.74, 0.9);
+            lm[15] = mk(0.36, 0.86, 0.85); lm[16] = mk(0.64, 0.86, 0.85);
+            lm[25] = mk(0.44, 0.95, 0.85); lm[26] = mk(0.56, 0.95, 0.85);
+          } else {
+            setHead(0.5, 0.30);
+            lm[11] = mk(0.40, 0.42, 0.95); lm[12] = mk(0.60, 0.42, 0.95);
+            lm[23] = mk(0.43, 0.62, 0.95); lm[24] = mk(0.57, 0.62, 0.95);
+            lm[13] = mk(0.37, 0.54, 0.9); lm[14] = mk(0.63, 0.54, 0.9);
+            lm[15] = mk(0.36, 0.66, 0.85); lm[16] = mk(0.64, 0.66, 0.85);
+            lm[25] = mk(0.44, 0.80, 0.85); lm[26] = mk(0.56, 0.80, 0.85);
+          }
+          const ev = validateHumanPose(lm, 640, 480);
+          const now = nowMs();
+          injectedAim = false;
+          lastLandmarks = lm; lastLandmarksAt = now; lastRawLandmarksAt = now;
+          poseValidStreak = HUMAN_VALIDATION.confirmFrames;
+          lastHumanEval = { ...ev, at: now, streak: poseValidStreak, confirmed: !!ev.ok };
+          resetAimCaches(true);
+          if (markMode) { lastMarkPanelAt = 0; updateMarkPanel(); }
+          redrawOverlay();
+          return { zone, ...ev };
+        },
+        feedPose(lms) {
+          // Alimenta el pipeline real de pose (validación + racha) sin cámara ni MediaPipe.
+          injectedAim = false;
+          onPoseResults({ poseLandmarks: lms || null });
+          return lastHumanEval ? { ok: !!lastHumanEval.ok, confirmed: !!lastHumanEval.confirmed, reason: lastHumanEval.reason || '', streak: lastHumanEval.streak | 0 } : null;
+        },
+        clearAim() {
+          injectedAim = false;
+          lastLandmarks = null; lastLandmarksAt = 0;
+          poseValidStreak = 0;
+          lastHumanEval = { ok: false, confirmed: false, reason: 'sin_pose', at: 0, streak: 0 };
+          resetAimCaches(true);
+          redrawOverlay();
+        },
+        aimContext() { return summarizeAim(getAimContext(true)); },
+        openMarkMode, closeMarkMode, captureMark, clearMark,
+        _debug: {
+          validateHumanPose, captureAppearance, compareAppearance, colorToMarkBin, finalizeMarkHist,
+          setMark(playerId, descriptor) {
+            const m = sanitizeMarkDescriptor(descriptor);
+            if (!m) return false;
+            playerMarks.set(markKey(roomCode, playerId), m);
+            savePlayerMarks(); markRev++; resetAimCaches(true); updateHUD(); renderLists(true);
+            return true;
+          },
+          removeMark(playerId) {
+            const ok = playerMarks.delete(markKey(roomCode, playerId));
+            if (ok) { savePlayerMarks(); markRev++; resetAimCaches(true); updateHUD(); renderLists(true); }
+            return ok;
+          }
+        },
         fire, reload, selectWeapon, resetPractice
       };
     }
 
     $('nameInput').value = 'Jugador' + Math.floor(10 + Math.random() * 90);
+    loadPlayerMarks();
     resizeCanvas();
     fillSupaInputs();
     refreshLobbyStatus();

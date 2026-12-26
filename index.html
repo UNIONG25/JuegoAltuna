@@ -368,22 +368,11 @@
       <button id="btnJoin" class="btn-primary" type="button">ENTRAR A LA PARTIDA</button>
       <div id="connStatus" class="status">Comprobando conexión…</div>
 
-      <details id="supabaseDetails" class="config-box">
-        <summary>Configurar modo online (Supabase)</summary>
-        <p class="hint">Crea un proyecto gratuito en supabase.com y copia la URL y la clave <b>anon / publishable</b> (Project Settings → API). No hace falta crear tablas ni ejecutar SQL. La URL puede ser la base <b>https://tuproyecto.supabase.co</b> (si pegas …/rest/v1/ se corrige sola).</p>
-        <input id="supaUrl" type="text" placeholder="https://tuproyecto.supabase.co" autocomplete="off" spellcheck="false" />
-        <input id="supaKey" type="password" placeholder="Clave anon / publishable" autocomplete="off" spellcheck="false" />
-        <div class="btn-row">
-          <button id="btnSaveSupa" class="btn-ghost small" type="button">Guardar</button>
-          <button id="btnClearSupa" class="btn-ghost small" type="button">Borrar</button>
-        </div>
-        <div id="supaStatus" class="hint"></div>
-      </details>
 
       <div class="lobby-help">
-        <b>Automático:</b> intenta internet (Supabase, ya configurado en la página); si falla, la red local (<code>iniciar-servidor.bat</code>); si no hay ninguna, avisa y puedes elegir <b>Práctica</b>.<br />
+        <b>Autom?tico:</b> intenta internet; si falla, usa la red local (<code>iniciar-servidor.bat</code>); si no hay ninguna, puedes elegir <b>Pr?ctica</b>.<br />
         <b>Red local (sin internet):</b> ejecuta <code>iniciar-servidor.bat</code> y abre la URL que muestra en la consola.<br />
-        <b>GitHub Pages / En línea:</b> sube <code>index.html</code> y la carpeta <code>vendor/</code>; las credenciales públicas ya van incluidas (también puedes cambiarlas en <code>config.js</code> o arriba).
+        <b>En l?nea:</b> la conexi?n se configura autom?ticamente.
       </div>
     </div>
   </div>
@@ -528,7 +517,6 @@
       'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
       'https://unpkg.com/@supabase/supabase-js@2'
     ];
-    const STORAGE_KEY = 'lasertag_supabase_config_v1';
     // Credenciales públicas del proyecto Supabase (la clave anon/publishable está diseñada para
     // incluirse en el cliente). Se usan como respaldo automático cuando config.js no las trae,
     // por ejemplo al descargar index.html o al publicarlo en GitHub Pages.
@@ -1675,14 +1663,7 @@
     function isValidSupaKey(key) { return key.length >= 20 && !/\s/.test(key) && !/TU_SUPABASE/i.test(key); }
 
     function getSupabaseConfig() {
-      const raw = safeStorageGet(STORAGE_KEY);
-      if (raw) {
-        try {
-          const o = JSON.parse(raw);
-          const url = cleanSupaUrl(o && o.url), key = cleanSupaKey(o && o.key);
-          if (isValidSupaUrl(url) && isValidSupaKey(key)) return { url, key, source: 'local' };
-        } catch { /* ignorar configuración corrupta */ }
-      }
+      // Configuraci?n autom?tica (sin UI de usuario): primero config.js, luego credenciales integradas.
       const c = window.APP_CONFIG || {};
       const url = cleanSupaUrl(c.SUPABASE_URL), key = cleanSupaKey(c.SUPABASE_ANON_KEY);
       if (isValidSupaUrl(url) && isValidSupaKey(key)) return { url, key, source: 'config' };
@@ -3021,8 +3002,8 @@
         if (relayAvailable) parts.push('Servidor LAN detectado.');
         else parts.push('Servidor LAN no detectado: ejecuta iniciar-servidor.bat y abre la URL que muestra.');
       } else if (mode === 'online') {
-        if (cfg) parts.push(cfg.source === 'config' ? 'Supabase configurado en config.js.' : cfg.source === 'builtin' ? 'Supabase configurado en la página (automático en cualquier dispositivo).' : 'Supabase configurado en este dispositivo.');
-        else parts.push('Falta configurar Supabase (URL + clave anon) en "Configurar modo online" o en config.js.');
+        if (cfg) parts.push('Conexi?n en l?nea lista (autom?tica).');
+        else parts.push('La conexi?n en l?nea no est? disponible en este momento.');
         if (requested === 'auto' && relayAvailable) parts.push('Servidor LAN detectado como respaldo.');
       } else if (requested !== 'auto') {
         parts.push('Práctica local: 1 jugador, sin red. Apunta y dispara al blanco.');
@@ -3030,22 +3011,6 @@
       parts.push(aiStatusLabel() + '.');
       const bad = (mode === 'local' && !relayAvailable) || (mode === 'online' && !cfg) || poseStatus === 'error';
       setLobbyStatus(parts.join(' '), bad ? 'warn' : '');
-    }
-
-    function fillSupaInputs() {
-      const cfg = getSupabaseConfig();
-      $('supaUrl').value = cfg ? cfg.url : '';
-      $('supaKey').value = cfg ? cfg.key : '';
-      const st = $('supaStatus');
-      st.style.color = '';
-      const c = window.APP_CONFIG || {};
-      if (cfg) st.textContent = cfg.source === 'config'
-        ? 'Usando los valores de config.js. Si guardas aquí, se usarán los de este dispositivo.'
-        : cfg.source === 'builtin'
-          ? 'Usando las credenciales incluidas en la página (se conecta automáticamente en cualquier dispositivo). Si guardas aquí, se usarán las de este dispositivo.'
-          : 'Configuración guardada en este dispositivo.';
-      else if (cleanSupaUrl(c.SUPABASE_URL) || cleanSupaKey(c.SUPABASE_ANON_KEY)) st.textContent = 'config.js tiene valores incompletos o de ejemplo. Corrígelos o guárdalos aquí.';
-      else st.textContent = 'Sin configurar. El modo online no funcionará hasta guardar una URL y una clave válidas.';
     }
 
     async function joinGame() {
@@ -3075,8 +3040,7 @@
           throw new Error('No se encontró el servidor local. Ejecuta iniciar-servidor.bat y abre la página desde http://localhost:8080 (o https://IP:8443 en móviles).');
         }
         if (requested === 'online' && !cfg) {
-          $('supabaseDetails').open = true;
-          throw new Error('Falta configurar Supabase (URL + clave anon). Abre "Configurar modo online" o edita config.js.');
+          throw new Error('La conexi?n en l?nea no est? disponible en este momento. Prueba el modo Autom?tico o Red local.');
         }
 
         btnJoin.textContent = 'CARGANDO CÁMARA E IA…';
@@ -3217,37 +3181,7 @@
 
     $('modeSelect').addEventListener('change', async () => {
       const v = $('modeSelect').value;
-      if (v === 'online' && !getSupabaseConfig()) $('supabaseDetails').open = true;
       if (v === 'auto' || v === 'local') { relayAvailable = await probeRelay(); relayProbed = true; }
-      refreshLobbyStatus();
-    });
-
-    $('btnSaveSupa').addEventListener('click', () => {
-      const url = cleanSupaUrl($('supaUrl').value);
-      const key = cleanSupaKey($('supaKey').value);
-      const st = $('supaStatus');
-      if (!isValidSupaUrl(url)) {
-        st.style.color = '#ff8a9d';
-        st.textContent = 'URL inválida. Debe empezar por https:// (ej.: https://tuproyecto.supabase.co).';
-        return;
-      }
-      if (!isValidSupaKey(key)) {
-        st.style.color = '#ff8a9d';
-        st.textContent = 'Clave inválida. Pega la clave anon/publishable completa, sin espacios.';
-        return;
-      }
-      safeStorageSet(STORAGE_KEY, JSON.stringify({ url, key }));
-      $('supaUrl').value = url;
-      $('supaKey').value = key;
-      st.style.color = '#00ff88';
-      st.textContent = 'Guardado en este dispositivo. Ya puedes entrar en modo online.';
-      refreshLobbyStatus();
-    });
-
-    $('btnClearSupa').addEventListener('click', () => {
-      safeStorageSet(STORAGE_KEY, null);
-      fillSupaInputs();
-      $('supaStatus').textContent = 'Configuración guardada borrada de este dispositivo.';
       refreshLobbyStatus();
     });
 
@@ -3445,7 +3379,6 @@
     $('nameInput').value = 'Jugador' + Math.floor(10 + Math.random() * 90);
     loadPlayerMarks();
     resizeCanvas();
-    fillSupaInputs();
     refreshLobbyStatus();
     probeRelay().then((ok) => { relayProbed = true; relayAvailable = ok; if (!joinBusy) refreshLobbyStatus(); }).catch(() => { relayProbed = true; });
     // Precargar el motor de IA para que al pulsar ENTRAR ya esté listo

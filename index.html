@@ -2,544 +2,2658 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>AR Tactical Shooter PRO - Supabase</title>
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#070b13" />
+  <title>LASER TAG AR · Multijugador 6</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23070b13'/%3E%3Ccircle cx='32' cy='32' r='17' fill='none' stroke='%2300ff88' stroke-width='4'/%3E%3Cpath d='M32 6v14M32 44v14M6 32h14M44 32h14' stroke='%2300ff88' stroke-width='4'/%3E%3C/svg%3E" />
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
-    body { background: #000; color: #fff; font-family: system-ui, sans-serif; overflow: hidden; height: 100dvh; width: 100vw; }
-    
-    #video, #overlay {
-      position: fixed; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover;
+    :root {
+      --green: #00ff88; --red: #ff3b5c; --yellow: #facc15; --cyan: #22d3ee;
+      --muted: #94a3b8; --bg: #070b13; --line: rgba(255, 255, 255, .16);
     }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; }
+    body {
+      background: #000; color: #fff; overflow: hidden; width: 100vw; height: 100dvh;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      user-select: none; -webkit-user-select: none; overscroll-behavior: none;
+    }
+    button { font-family: inherit; }
+
+    #video, #overlay { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    #video { z-index: 0; background: #02040a; }
+    #video.mirror { transform: scaleX(-1); }
     #overlay { pointer-events: none; z-index: 2; }
+    body:not(.in-game) #overlay, body:not(.in-game) #crosshair, body:not(.in-game) .hud,
+    body:not(.in-game) #scoreStrip, body:not(.in-game) .targets, body:not(.in-game) .weapons,
+    body:not(.in-game) .controls, body:not(.in-game) #flash, body:not(.in-game) #hurtFlash { display: none !important; }
 
-    /* Lobby */
-    #lobby {
-      position: fixed; inset: 0; z-index: 20; background: rgba(7, 11, 19, 0.97);
-      display: flex; flex-direction: column; justify-content: center; align-items: center;
-      padding: 24px; gap: 14px;
-    }
-    #lobby h1 { font-size: 22px; color: #00ff88; letter-spacing: 1px; }
-    #lobby input, #lobby select {
-      width: 100%; max-width: 300px; padding: 12px 14px; border-radius: 10px;
-      border: 1px solid #334155; background: #0f172a; color: #fff; font-size: 16px;
-    }
-    #lobby button {
-      width: 100%; max-width: 300px; padding: 14px; border-radius: 10px;
-      border: none; background: #00ff88; color: #05160e; font-weight: 800; font-size: 16px; cursor: pointer;
-    }
-    #connStatus { font-size: 13px; color: #94a3b8; text-align: center; }
-
-    /* Mira central */
+    /* ---------- Mira central ---------- */
     #crosshair {
       position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
-      width: 44px; height: 44px; z-index: 3; pointer-events: none; transition: width 0.15s, height 0.15s;
+      width: 44px; height: 44px; z-index: 3; pointer-events: none;
+      transition: width .15s, height .15s; filter: drop-shadow(0 0 3px rgba(0, 0, 0, .9));
     }
-    #crosshair::before, #crosshair::after {
-      content: ""; position: absolute; background: #00ff88;
-    }
+    #crosshair::before, #crosshair::after { content: ""; position: absolute; background: var(--green); }
     #crosshair::before { top: 50%; left: 0; width: 100%; height: 2px; transform: translateY(-50%); }
     #crosshair::after { left: 50%; top: 0; height: 100%; width: 2px; transform: translateX(-50%); }
-    #crosshair.hit { filter: drop-shadow(0 0 8px #ff2e4c); }
-    #crosshair.hit::before, #crosshair.hit::after { background: #ff2e4c; }
+    #crosshair.hit { filter: drop-shadow(0 0 9px var(--red)); }
+    #crosshair.hit::before, #crosshair.hit::after { background: var(--red); }
 
-    /* HUD */
+    /* ---------- Avisos ---------- */
+    #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 6; }
+    #hurtFlash { position: fixed; inset: 0; background: #ff0022; opacity: 0; pointer-events: none; z-index: 7; transition: opacity .15s; }
+    #toast {
+      position: fixed; top: 25%; left: 50%; transform: translateX(-50%);
+      z-index: 40; font-size: clamp(18px, 5vw, 24px); font-weight: 900; text-align: center;
+      text-shadow: 0 2px 12px #000, 0 0 4px #000; opacity: 0; transition: opacity .2s;
+      pointer-events: none; width: 92%; line-height: 1.2;
+    }
+    #toast.show { opacity: 1; }
+
+    /* ---------- Lobby ---------- */
+    #lobby {
+      position: fixed; inset: 0; z-index: 20; overflow-y: auto; display: flex;
+      padding: calc(20px + env(safe-area-inset-top, 0px)) 18px calc(20px + env(safe-area-inset-bottom, 0px));
+      background: radial-gradient(1100px 600px at 50% -10%, rgba(0, 255, 136, .16), transparent 62%), rgba(5, 8, 14, .975);
+    }
+    #lobby.hidden { display: none; }
+    .lobby-card { width: 100%; max-width: 390px; margin: auto; display: flex; flex-direction: column; gap: 12px; padding: 6px 0; }
+    .brand-kicker { font-size: 10.5px; letter-spacing: 3px; color: var(--green); font-weight: 800; text-transform: uppercase; margin-bottom: 6px; }
+    #lobby h1 { font-size: clamp(32px, 10vw, 42px); line-height: .95; font-weight: 900; letter-spacing: -1px; }
+    #lobby h1 span { color: var(--green); text-shadow: 0 0 24px rgba(0, 255, 136, .55); }
+    .lobby-sub { color: var(--muted); font-size: 13px; line-height: 1.45; margin-top: 8px; }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field label { font-size: 10.5px; text-transform: uppercase; letter-spacing: 1.1px; color: #cbd5e1; font-weight: 800; }
+    #lobby input, #lobby select {
+      width: 100%; padding: 12px 13px; border-radius: 11px; border: 1px solid #263449;
+      background: #0b1220; color: #fff; font-size: 16px; outline: none;
+      user-select: text; -webkit-user-select: text;
+    }
+    #lobby input:focus, #lobby select:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(0, 255, 136, .14); }
+    #lobby select { appearance: none; -webkit-appearance: none; background-image: linear-gradient(45deg, transparent 50%, #94a3b8 50%), linear-gradient(135deg, #94a3b8 50%, transparent 50%); background-position: calc(100% - 18px) 55%, calc(100% - 13px) 55%; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; padding-right: 34px; }
+    #lobby select option { background: #0b1220; color: #fff; }
+    .btn-primary {
+      width: 100%; padding: 15px; border-radius: 12px; border: none; cursor: pointer;
+      background: linear-gradient(135deg, #00ff88, #00c46a); color: #04140c;
+      font-weight: 900; font-size: 16px; letter-spacing: .4px; box-shadow: 0 8px 24px rgba(0, 255, 136, .22);
+    }
+    .btn-primary:active { transform: scale(.985); }
+    .btn-primary:disabled { opacity: .6; cursor: wait; }
+    .btn-ghost { background: rgba(255, 255, 255, .07); color: #e2e8f0; border: 1px solid var(--line); border-radius: 11px; padding: 12px 18px; font-weight: 800; font-size: 13px; cursor: pointer; }
+    .btn-ghost:active { transform: scale(.985); }
+    .btn-ghost.small { padding: 8px 12px; font-size: 11.5px; border-radius: 8px; }
+    .status { font-size: 12.5px; line-height: 1.45; color: var(--muted); text-align: center; min-height: 18px; }
+    .status.err { color: #ff8a9d; font-weight: 700; }
+    .status.ok { color: var(--green); }
+    .status.warn { color: var(--yellow); }
+    .config-box { border: 1px solid rgba(255, 255, 255, .12); border-radius: 11px; padding: 9px 12px; background: rgba(255, 255, 255, .025); font-size: 12px; }
+    .config-box summary { cursor: pointer; font-weight: 800; color: #cbd5e1; font-size: 12px; }
+    .config-box[open] summary { margin-bottom: 9px; }
+    .config-box input { margin-top: 7px; padding: 10px 12px !important; font-size: 14px !important; }
+    .config-box .btn-row { display: flex; gap: 8px; margin-top: 8px; }
+    .hint { color: var(--muted); font-size: 11.5px; line-height: 1.45; margin-top: 6px; }
+    .lobby-help { color: #b6c2d2; font-size: 11.5px; line-height: 1.55; border-top: 1px solid rgba(255, 255, 255, .1); padding-top: 10px; }
+    .lobby-help code { background: rgba(0, 255, 136, .12); color: var(--green); padding: 1px 5px; border-radius: 4px; font-size: 11px; }
+    .lobby-help b { color: #e2e8f0; }
+
+    /* ---------- HUD ---------- */
     .hud {
-      position: fixed; top: 10px; left: 10px; right: 10px; z-index: 4;
-      display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;
-      pointer-events: none;
+      position: fixed; top: calc(8px + env(safe-area-inset-top, 0px)); left: 8px; right: 8px; z-index: 5;
+      display: grid; grid-template-columns: minmax(0, 1.15fr) auto minmax(0, 1fr); gap: 7px;
+      align-items: start; pointer-events: none;
     }
     .panel {
-      background: rgba(10, 14, 22, 0.78); border: 1px solid rgba(255,255,255,0.2);
-      border-radius: 10px; padding: 8px 10px; font-size: 11px; backdrop-filter: blur(4px);
+      background: rgba(8, 12, 20, .82); border: 1px solid var(--line); border-radius: 12px;
+      padding: 7px 9px; font-size: 10.5px; line-height: 1.35; min-width: 0;
+      backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
     }
-    .hp-bar {
-      width: 105px; height: 8px; background: #333; border-radius: 5px; overflow: hidden; margin-top: 2px;
+    .row-line { display: flex; align-items: center; gap: 4px; min-width: 0; }
+    .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+    .hp-num { margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .tag { font-size: 8.5px; font-weight: 900; letter-spacing: .5px; padding: 1px 4px; border-radius: 4px; background: rgba(0, 255, 136, .14); color: var(--green); flex: 0 0 auto; }
+    .tag.obj { background: rgba(255, 59, 92, .16); color: #ff8a9d; }
+    .hp-bar { height: 7px; background: rgba(255, 255, 255, .13); border-radius: 5px; overflow: hidden; margin-top: 2px; }
+    .hp-fill { height: 100%; width: 100%; background: var(--green); transition: width .2s, background .2s; border-radius: 5px; }
+    .center-hud { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 72px; }
+    #roundLbl {
+      background: rgba(8, 12, 20, .88); border: 1px solid var(--line); border-radius: 10px;
+      padding: 4px 9px; font-size: 12px; font-weight: 900; letter-spacing: .6px; white-space: nowrap;
     }
-    .hp-fill { height: 100%; background: #00ff88; width: 100%; transition: width 0.2s, background 0.2s; }
+    #phaseLbl { font-size: 8.5px; font-weight: 900; letter-spacing: 1px; color: var(--green); text-transform: uppercase; text-shadow: 0 1px 4px #000; white-space: nowrap; }
+    .mini-btn {
+      pointer-events: auto; background: rgba(8, 12, 20, .88); color: #e2e8f0; border: 1px solid var(--line);
+      border-radius: 8px; padding: 4px 10px; font-size: 10px; font-weight: 900; letter-spacing: .5px; cursor: pointer;
+    }
+    .mini-btn:active { background: rgba(0, 255, 136, .16); }
+    .net-panel .row-line { justify-content: space-between; }
+    #netBadge { color: var(--yellow); font-weight: 900; max-width: 86px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .link-btn { background: none; border: none; color: var(--muted); font-size: 9.5px; font-weight: 800; cursor: pointer; text-decoration: underline; padding: 0; pointer-events: auto; }
+    .tiny { font-size: 9.5px; color: var(--muted); }
 
-    #scoreCenter {
-      background: rgba(10, 14, 22, 0.85); border: 1px solid rgba(255,255,255,0.25);
-      border-radius: 10px; padding: 6px 12px; font-size: 14px; font-weight: 800; text-align: center;
+    #scoreStrip {
+      position: fixed; top: calc(86px + env(safe-area-inset-top, 0px)); left: 0; right: 0; z-index: 5;
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 0 8px; pointer-events: none;
+    }
+    .score-chip {
+      display: inline-flex; align-items: center; gap: 4px; max-width: 112px;
+      background: rgba(8, 12, 20, .74); border: 1px solid rgba(255, 255, 255, .12); border-radius: 999px;
+      padding: 2px 7px; font-size: 9.5px; font-weight: 700; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+    }
+    .score-chip .sname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .score-chip b { font-variant-numeric: tabular-nums; color: var(--yellow); }
+    .score-chip.dead { opacity: .45; }
+    .score-chip.me { border-color: rgba(0, 255, 136, .6); }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--pc, #fff); flex: 0 0 auto; box-shadow: 0 0 6px var(--pc, #fff); }
+
+    /* ---------- Objetivos ---------- */
+    .targets {
+      position: fixed; left: 0; right: 0; bottom: calc(150px + env(safe-area-inset-bottom, 0px)); z-index: 8;
+      display: flex; gap: 5px; padding: 3px 8px 5px; overflow-x: auto; overflow-y: hidden;
+      pointer-events: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+    }
+    .targets::-webkit-scrollbar { display: none; }
+    .target-chip {
+      flex: 0 0 auto; min-width: 70px; max-width: 106px; display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 4px; row-gap: 3px;
+      padding: 5px 7px 4px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .18);
+      background: rgba(8, 12, 20, .82); color: #e2e8f0; font-size: 10.5px; font-weight: 700; cursor: pointer;
+      backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+    }
+    .target-chip .dot { grid-column: 1; grid-row: 1; }
+    .target-chip .tname { grid-column: 2 / 4; grid-row: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .target-chip .tbar { grid-column: 1 / 3; grid-row: 2; height: 3px; border-radius: 3px; background: rgba(255, 255, 255, .14); overflow: hidden; align-self: center; }
+    .target-chip .thp { grid-column: 3; grid-row: 2; font-variant-numeric: tabular-nums; font-size: 9.5px; line-height: 1; color: #cbd5e1; }
+    .target-chip .tbar i { display: block; height: 100%; background: var(--pc, #fff); border-radius: 3px; transition: width .15s; }
+    .target-chip.active { border-color: var(--pc, var(--green)); box-shadow: 0 0 0 1px var(--pc, var(--green)), 0 0 14px -2px var(--pc, var(--green)); background: rgba(14, 22, 34, .94); }
+    .target-chip.dead { opacity: .38; }
+    .target-note {
+      flex: 1 1 100%; text-align: center; font-size: 11px; color: #cbd5e1; text-shadow: 0 1px 4px #000; padding: 4px;
     }
 
-    #toast {
-      position: fixed; top: 26%; left: 50%; transform: translateX(-50%);
-      z-index: 10; font-size: 20px; font-weight: 800; text-shadow: 0 2px 10px #000;
-      opacity: 0; transition: opacity 0.2s; pointer-events: none; text-align: center; width: 90%;
-    }
-
-    /* Pantallas de fin de ronda */
-    .end-overlay {
-      position: fixed; inset: 0; z-index: 15;
-      display: none; flex-direction: column; justify-content: center; align-items: center;
-      gap: 14px; text-align: center; padding: 20px; backdrop-filter: blur(4px);
-    }
-    #deadOverlay { background: rgba(120, 0, 20, 0.82); }
-    #winOverlay { background: rgba(0, 90, 50, 0.82); }
-    .end-overlay h2 { font-size: 34px; color: #fff; text-shadow: 0 0 18px #000; }
-
-    /* Selector de armas */
+    /* ---------- Armas y controles ---------- */
     .weapons {
-      position: fixed; bottom: 138px; left: 0; right: 0; z-index: 8;
-      display: flex; justify-content: center; gap: 8px; padding: 0 12px;
+      position: fixed; left: 0; right: 0; bottom: calc(112px + env(safe-area-inset-bottom, 0px)); z-index: 8;
+      display: flex; justify-content: center; gap: 7px; padding: 0 12px; pointer-events: auto;
     }
     .w-btn {
-      background: rgba(15, 23, 42, 0.8); color: #cbd5e1; border: 1px solid #475569;
-      border-radius: 8px; padding: 6px 12px; font-size: 12px; font-weight: 700; cursor: pointer;
+      background: rgba(10, 16, 27, .84); color: #cbd5e1; border: 1px solid #475569; border-radius: 9px;
+      padding: 7px 13px; font-size: 11.5px; font-weight: 800; cursor: pointer; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
     }
-    .w-btn.active {
-      background: #00ff88; color: #05160e; border-color: #00ff88;
-    }
-
-    /* Controles */
+    .w-btn.active { background: var(--green); color: #05160e; border-color: var(--green); box-shadow: 0 0 14px rgba(0, 255, 136, .35); }
     .controls {
-      position: fixed; bottom: 18px; left: 0; right: 0; z-index: 8;
-      display: flex; justify-content: center; align-items: center; gap: 18px; padding: 0 16px;
+      position: fixed; left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); z-index: 8;
+      display: flex; justify-content: center; align-items: center; gap: 16px; padding: 0 16px; pointer-events: none;
     }
     button.ctrl {
-      border: none; border-radius: 50px; font-weight: 700; font-size: 13px;
-      padding: 12px 18px; cursor: pointer; touch-action: manipulation;
+      border: none; border-radius: 50px; font-weight: 800; font-size: 12.5px; padding: 12px 16px;
+      cursor: pointer; touch-action: manipulation; pointer-events: auto; letter-spacing: .3px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, .35);
     }
+    button.ctrl:active { transform: scale(.96); }
+    button.ctrl:disabled { opacity: .38; cursor: default; transform: none; }
     #btnFire {
-      background: radial-gradient(circle, #ff3b5c, #b80028); color: #fff;
-      width: 104px; height: 104px; border-radius: 50%; font-size: 14px;
-      border: 4px solid rgba(255,255,255,0.75); box-shadow: 0 0 20px rgba(255,59,92,0.55);
+      background: radial-gradient(circle at 35% 30%, #ff6680, #d10033); color: #fff;
+      width: 94px; height: 94px; border-radius: 50%; font-size: 13px; border: 4px solid rgba(255, 255, 255, .78);
+      box-shadow: 0 0 22px rgba(255, 59, 92, .55);
     }
-    #btnFire:active { transform: scale(0.92); }
-    #btnReload { background: #facc15; color: #1e293b; }
+    #btnReload { background: linear-gradient(180deg, #fde047, #facc15); color: #1e293b; }
     #btnReset { background: #334155; color: #fff; }
 
-    #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 6; }
-    #hurtFlash { position: fixed; inset: 0; background: #ff0022; opacity: 0; pointer-events: none; z-index: 7; transition: opacity 0.15s; }
+    /* ---------- Overlays de espera / ronda ---------- */
+    .end-overlay {
+      position: fixed; inset: 0; z-index: 15; display: none; flex-direction: column;
+      justify-content: center; align-items: center; padding: 20px; overflow-y: auto; text-align: center;
+      background: rgba(5, 8, 14, .82); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+    }
+    .end-overlay.show { display: flex; }
+    .end-overlay.win { background: rgba(0, 78, 44, .82); }
+    .end-overlay.lose { background: rgba(95, 5, 25, .84); }
+    .end-overlay.wait { background: rgba(5, 10, 18, .86); }
+    .end-card { width: 100%; max-width: 364px; margin: auto; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+    .end-kicker { font-size: 10.5px; font-weight: 900; letter-spacing: 2px; color: #cbd5e1; text-transform: uppercase; }
+    .end-overlay h2 { font-size: clamp(30px, 9vw, 42px); font-weight: 900; line-height: 1; text-shadow: 0 4px 24px rgba(0, 0, 0, .65); }
+    .end-text { color: #e2e8f0; font-size: 13.5px; line-height: 1.45; max-width: 330px; }
+    .end-card .btn-primary { max-width: 300px; }
+    .countdown { font-size: 12px; color: #fde68a; font-weight: 800; min-height: 16px; }
+    .mini-board {
+      width: 100%; display: flex; flex-direction: column; gap: 4px; padding: 8px;
+      background: rgba(5, 8, 14, .56); border: 1px solid rgba(255, 255, 255, .14); border-radius: 12px;
+    }
+    .mini-row {
+      display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; align-items: center;
+      font-size: 12px; text-align: left; padding: 3px 4px; border-radius: 6px;
+    }
+    .mini-row .rank { color: var(--muted); font-weight: 800; text-align: center; }
+    .mini-row .mname { display: flex; align-items: center; gap: 6px; min-width: 0; font-weight: 700; }
+    .mini-row .mname .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mini-row .mpts { font-weight: 900; color: var(--yellow); font-size: 11.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .mini-row.me { background: rgba(0, 255, 136, .11); }
+    .mini-row.dead { opacity: .58; }
+    .mini-row .tag-me { font-size: 8px; font-weight: 900; background: rgba(0, 255, 136, .18); color: var(--green); padding: 1px 4px; border-radius: 4px; flex: 0 0 auto; }
+
+    /* ---------- Modal tabla ---------- */
+    .modal {
+      position: fixed; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center;
+      padding: 18px; background: rgba(2, 4, 9, .74); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+    }
+    .modal.show { display: flex; }
+    .modal-card {
+      width: 100%; max-width: 430px; max-height: 84dvh; overflow-y: auto; background: #0b1220;
+      border: 1px solid rgba(255, 255, 255, .16); border-radius: 16px; padding: 14px;
+      display: flex; flex-direction: column; gap: 10px; box-shadow: 0 24px 60px rgba(0, 0, 0, .6);
+    }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .modal-head h3 { font-size: 14px; letter-spacing: 1px; font-weight: 900; }
+    .board-row {
+      display: grid; grid-template-columns: 20px minmax(0, 1fr) 38px 38px 72px; gap: 5px; align-items: center;
+      padding: 7px 6px; border-radius: 8px; font-size: 12px; text-align: left;
+    }
+    .board-row.head { color: var(--muted); font-size: 9px; letter-spacing: .6px; text-transform: uppercase; padding: 2px 6px 5px; border-bottom: 1px solid rgba(255, 255, 255, .1); border-radius: 0; }
+    .board-row.me { background: rgba(0, 255, 136, .10); box-shadow: inset 0 0 0 1px rgba(0, 255, 136, .3); }
+    .board-row .brank { text-align: center; color: var(--muted); font-weight: 800; }
+    .board-row .bname { display: flex; align-items: center; gap: 6px; min-width: 0; font-weight: 700; }
+    .board-row .bname .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .board-row .num { text-align: center; font-variant-numeric: tabular-nums; font-weight: 900; }
+    .board-row .num.pts { color: var(--yellow); }
+    .board-row .st { font-size: 9.5px; font-weight: 900; text-align: right; white-space: nowrap; }
+    .st.alive { color: var(--green); } .st.dead { color: #ff8a9d; } .st.wait { color: var(--yellow); }
+
+    /* ---------- Pantallas pequeñas / horizontales ---------- */
+    @media (max-width: 365px) {
+      .panel { padding: 6px 7px; font-size: 10px; }
+      .hud { gap: 5px; left: 6px; right: 6px; }
+      .center-hud { min-width: 64px; }
+      #btnFire { width: 86px; height: 86px; font-size: 12px; }
+      button.ctrl { padding: 10px 13px; font-size: 11.5px; }
+      .controls { gap: 11px; }
+    }
+    @media (max-height: 560px) {
+      #scoreStrip { display: none; }
+      .hud { top: calc(5px + env(safe-area-inset-top, 0px)); }
+      .panel { padding: 5px 7px; font-size: 10px; line-height: 1.25; }
+      .hp-bar { height: 5px; }
+      .center-hud { gap: 2px; }
+      #roundLbl { padding: 3px 8px; font-size: 11px; }
+      .targets { bottom: calc(126px + env(safe-area-inset-bottom, 0px)); padding-top: 1px; padding-bottom: 2px; }
+      .target-chip { padding: 3px 7px 3px; }
+      .weapons { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
+      .w-btn { padding: 5px 11px; font-size: 11px; }
+      .controls { bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
+      #btnFire { width: 76px; height: 76px; font-size: 11.5px; border-width: 3px; }
+      button.ctrl { padding: 9px 13px; font-size: 11.5px; }
+      .end-overlay { padding: 10px 16px; }
+      .end-card { gap: 7px; max-width: 420px; }
+      .end-overlay h2 { font-size: 27px; }
+      .end-text { font-size: 12px; }
+      .mini-board { padding: 5px 7px; gap: 2px; max-height: 36dvh; overflow-y: auto; }
+      .mini-row { font-size: 11.5px; padding: 2px 4px; }
+      .end-card .btn-primary { padding: 11px; font-size: 14px; }
+    }
   </style>
 </head>
 <body>
 
-  <!-- LOBBY -->
-  <div id="lobby">
-    <h1>LASER TAG AR • PRO</h1>
-    <input id="roomInput" type="text" placeholder="Código de sala (ej: SALA-1)" value="SALA-1" />
-    <select id="playerRole">
-      <option value="J1">Soy Jugador 1</option>
-      <option value="J2">Soy Jugador 2</option>
-    </select>
-    <button id="btnJoin">ENTRAR A LA PARTIDA</button>
-    <div id="connStatus">Usa GitHub Pages (HTTPS) para permitir la cámara en Android.</div>
-  </div>
-
+  <!-- CÁMARA + CAPA AR -->
   <video id="video" playsinline autoplay muted></video>
   <canvas id="overlay"></canvas>
+
+  <!-- LOBBY -->
+  <div id="lobby">
+    <div class="lobby-card">
+      <div>
+        <div class="brand-kicker">AR Laser Tag · Hasta 6 jugadores</div>
+        <h1>LASER TAG <span>AR</span></h1>
+        <p class="lobby-sub">Apunta con la cámara a tu rival, dispara y sé el último en pie. Elige tu objetivo en la barra inferior cuando haya más de dos jugadores.</p>
+      </div>
+
+      <div class="field">
+        <label for="nameInput">Tu nombre</label>
+        <input id="nameInput" type="text" maxlength="14" placeholder="Ej: Ana" autocomplete="off" spellcheck="false" />
+      </div>
+      <div class="field">
+        <label for="roomInput">Código de sala</label>
+        <input id="roomInput" type="text" maxlength="24" placeholder="SALA-1" value="SALA-1" autocomplete="off" spellcheck="false" autocapitalize="characters" />
+      </div>
+      <div class="field">
+        <label for="modeSelect">Conexión</label>
+        <select id="modeSelect">
+          <option value="auto">Automático (recomendado)</option>
+          <option value="local">Red local / LAN (servidor incluido)</option>
+          <option value="online">En línea (Supabase)</option>
+          <option value="practice">Práctica (1 jugador, sin conexión)</option>
+        </select>
+      </div>
+
+      <button id="btnJoin" class="btn-primary" type="button">ENTRAR A LA PARTIDA</button>
+      <div id="connStatus" class="status">Comprobando conexión…</div>
+
+      <details id="supabaseDetails" class="config-box">
+        <summary>Configurar modo online (Supabase)</summary>
+        <p class="hint">Crea un proyecto gratuito en supabase.com y copia la URL y la clave <b>anon / publishable</b> (Project Settings → API). No hace falta crear tablas ni ejecutar SQL.</p>
+        <input id="supaUrl" type="text" placeholder="https://tuproyecto.supabase.co" autocomplete="off" spellcheck="false" />
+        <input id="supaKey" type="password" placeholder="Clave anon / publishable" autocomplete="off" spellcheck="false" />
+        <div class="btn-row">
+          <button id="btnSaveSupa" class="btn-ghost small" type="button">Guardar</button>
+          <button id="btnClearSupa" class="btn-ghost small" type="button">Borrar</button>
+        </div>
+        <div id="supaStatus" class="hint"></div>
+      </details>
+
+      <div class="lobby-help">
+        <b>Red local (sin internet):</b> ejecuta <code>iniciar-servidor.bat</code> y abre la URL que muestra en la consola.<br />
+        <b>En línea:</b> configura Supabase (arriba o en <code>config.js</code>) y publica la carpeta en un hosting HTTPS (p. ej. GitHub Pages).
+      </div>
+    </div>
+  </div>
+
+  <!-- CAPA DE JUEGO -->
   <div id="crosshair"></div>
   <div id="flash"></div>
   <div id="hurtFlash"></div>
   <div id="toast"></div>
 
-  <!-- FIN DE RONDA: DERROTA -->
-  <div id="deadOverlay" class="end-overlay">
-    <h2>¡ELIMINADO!</h2>
-    <p id="deadReason">Recibiste daño fatal.</p>
-    <button class="ctrl" id="btnNextRoundDead" style="background:#00ff88;color:#05160e;font-size:15px;">SIGUIENTE RONDA</button>
-  </div>
-
-  <!-- FIN DE RONDA: VICTORIA -->
-  <div id="winOverlay" class="end-overlay">
-    <h2>¡VICTORIA!</h2>
-    <p id="winReason">Eliminaste al enemigo.</p>
-    <button class="ctrl" id="btnNextRoundWin" style="background:#facc15;color:#05160e;font-size:15px;">SIGUIENTE RONDA</button>
-  </div>
-
-  <!-- HUD -->
-  <div class="hud">
-    <div class="panel">
-      <div>YO (<span id="myRoleLbl">J1</span>): <b id="myHpText">100</b></div>
+  <header class="hud game-only">
+    <div class="panel me-panel">
+      <div class="row-line"><span class="tag">YO</span><b id="myNameLbl" class="ellipsis">—</b><b id="myHpText" class="hp-num">100</b></div>
       <div class="hp-bar"><div class="hp-fill" id="myHpFill"></div></div>
-      <div style="margin-top:5px;">ENEMIGO: <b id="enemyHpText">100</b></div>
+      <div class="row-line" style="margin-top:5px;"><span class="tag obj">OBJ</span><b id="targetLbl" class="ellipsis">—</b><b id="enemyHpText" class="hp-num">—</b></div>
       <div class="hp-bar"><div class="hp-fill" id="enemyHpFill"></div></div>
     </div>
-
-    <div id="scoreCenter">
-      <div style="font-size:10px;color:#94a3b8;">RONDAS</div>
-      <span id="scoreJ1" style="color:#00ff88;">0</span> - <span id="scoreJ2" style="color:#ff3b5c;">0</span>
+    <div class="center-hud">
+      <div id="roundLbl">RONDA 1</div>
+      <div id="phaseLbl">EN CURSO</div>
+      <button id="btnBoard" class="mini-btn" type="button">TABLA</button>
     </div>
-
-    <div class="panel" style="text-align:right;">
-      <div id="netBadge" style="color:#facc15;">● ...</div>
+    <div class="panel net-panel">
+      <div class="row-line"><span id="netBadge">● …</span><button id="btnLeave" class="link-btn" type="button">SALIR</button></div>
       <div>Balas: <b id="ammoText">12/12</b></div>
       <div>Hits: <b id="hitsCount">0</b>/<b id="shotsCount">0</b></div>
-      <div style="font-size:10px;color:#94a3b8;" id="lastZone">-</div>
+      <div class="tiny ellipsis" id="lastZone">-</div>
+    </div>
+  </header>
+
+  <div id="scoreStrip" class="game-only"></div>
+  <div id="targets" class="targets game-only"></div>
+
+  <div class="weapons game-only">
+    <button class="w-btn active" type="button" data-w="pistol">Pistola</button>
+    <button class="w-btn" type="button" data-w="shotgun">Escopeta</button>
+    <button class="w-btn" type="button" data-w="sniper">Sniper</button>
+  </div>
+
+  <div class="controls game-only">
+    <button class="ctrl" id="btnReload" type="button">RECARGAR</button>
+    <button class="ctrl" id="btnFire" type="button">DISPARAR</button>
+    <button class="ctrl" id="btnReset" type="button" style="display:none;">REINICIAR</button>
+  </div>
+
+  <!-- ESPERA / RECONEXIÓN -->
+  <div id="waitOverlay" class="end-overlay wait">
+    <div class="end-card">
+      <div class="end-kicker" id="waitKicker">SALA</div>
+      <h2 id="waitTitle">ESPERANDO JUGADORES</h2>
+      <p class="end-text" id="waitText"></p>
+      <div id="waitPlayers" class="mini-board"></div>
+      <button id="btnWaitLeave" class="btn-ghost" type="button">SALIR AL LOBBY</button>
     </div>
   </div>
 
-  <!-- ARMAS -->
-  <div class="weapons">
-    <button class="w-btn active" data-w="pistol">Pistola</button>
-    <button class="w-btn" data-w="shotgun">Escopeta</button>
-    <button class="w-btn" data-w="sniper">Sniper</button>
+  <!-- FIN DE RONDA / ELIMINADO -->
+  <div id="roundOverlay" class="end-overlay">
+    <div class="end-card">
+      <div class="end-kicker" id="roundKicker">RONDA 1</div>
+      <h2 id="roundTitle">FIN DE RONDA</h2>
+      <p class="end-text" id="roundReason"></p>
+      <div id="roundBoard" class="mini-board"></div>
+      <div id="roundCountdown" class="countdown"></div>
+      <button id="btnNextRound" class="btn-primary" type="button">SIGUIENTE RONDA</button>
+    </div>
   </div>
 
-  <!-- CONTROLES -->
-  <div class="controls">
-    <button class="ctrl" id="btnReload">RECARGAR</button>
-    <button class="ctrl" id="btnFire">DISPARAR</button>
-    <button class="ctrl" id="btnReset">RESET</button>
+  <!-- TABLA DE POSICIONES -->
+  <div id="boardModal" class="modal" role="dialog" aria-modal="true" aria-label="Tabla de posiciones">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>TABLA DE POSICIONES</h3>
+        <button id="btnBoardClose" class="btn-ghost small" type="button">CERRAR</button>
+      </div>
+      <div id="boardBody"></div>
+      <div id="boardFoot" class="hint"></div>
+    </div>
   </div>
 
+  <script src="config.js"></script>
   <script>
-    // ======================================================
-    // 1. REEMPLAZA CON TUS CREDENCIALES DE SUPABASE
-    // ======================================================
-    const SUPABASE_URL = 'TU_SUPABASE_URL';
-    const SUPABASE_ANON_KEY = 'TU_SUPABASE_ANON_KEY';
-    // ======================================================
+    'use strict';
 
-    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-    let channel = null;
-    let myRole = 'J1';
-    let roomCode = 'SALA-1';
+    // ============================================================
+    // 1. CONSTANTES Y UTILIDADES
+    // ============================================================
+    const $ = (id) => document.getElementById(id);
+    const PARAMS = new URLSearchParams(location.search);
+    const DEBUG = PARAMS.has('debug');
+    const NO_POSE = DEBUG && PARAMS.has('nopose');
 
-    // Armas
+    const MAX_PLAYERS = 6;
+    const PLAYER_COLORS = ['#00ff88', '#ff3b5c', '#22d3ee', '#facc15', '#c084fc', '#fb923c'];
+    const ZONE_DAMAGE_KEY = { CABEZA: 'headDmg', TORSO: 'torsoDmg', EXTREMIDAD: 'limbDmg' };
+
+    // Armas (los mismos valores para todos; el host valida el daño con esta tabla)
     const WEAPONS = {
-      pistol:  { name: 'Pistola',  mag: 12, headDmg: 100, torsoDmg: 35, limbDmg: 15, radius: 0.085, crosshair: 44, freq: [220, 45], dur: 0.12 },
-      shotgun: { name: 'Escopeta', mag: 6,  headDmg: 100, torsoDmg: 60, limbDmg: 30, radius: 0.135, crosshair: 76, freq: [130, 30], dur: 0.22 },
-      sniper:  { name: 'Sniper',   mag: 4,  headDmg: 100, torsoDmg: 75, limbDmg: 45, radius: 0.065, crosshair: 34, freq: [340, 35], dur: 0.30 }
+      pistol:  { name: 'Pistola',  mag: 12, headDmg: 100, torsoDmg: 35, limbDmg: 15, radius: 0.085, crosshair: 44, freq: [220, 45], dur: 0.12, cooldown: 220 },
+      shotgun: { name: 'Escopeta', mag: 6,  headDmg: 100, torsoDmg: 60, limbDmg: 30, radius: 0.135, crosshair: 76, freq: [130, 30], dur: 0.22, cooldown: 480 },
+      sniper:  { name: 'Sniper',   mag: 4,  headDmg: 100, torsoDmg: 75, limbDmg: 45, radius: 0.065, crosshair: 34, freq: [340, 35], dur: 0.30, cooldown: 750 }
     };
+    const TIMING = {
+      hostHeartbeat: 1000, hostTimeout: 4000, ping: 1500, peerTimeout: 6000,
+      playerTimeout: 8000, joinRetry: 600, joinGrace: 950, joinMax: 2800,
+      autoNext: 8000, migrationAutoNext: 5000
+    };
+    const POSE_VERSION = '0.5.1675469404';
+    const POSE_BASES = [
+      () => new URL('vendor/mediapipe/', document.baseURI).href,
+      () => `https://cdn.jsdelivr.net/npm/@mediapipe/pose@${POSE_VERSION}/`,
+      () => `https://unpkg.com/@mediapipe/pose@${POSE_VERSION}/`
+    ];
+    const SUPABASE_LIBS = [
+      'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
+      'https://unpkg.com/@supabase/supabase-js@2'
+    ];
+    const STORAGE_KEY = 'lasertag_supabase_config_v1';
+
+    // ============================================================
+    // 2. ESTADO LOCAL
+    // ============================================================
+    const myId = 'p' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+    const me = { id: myId, name: 'Jugador' };
+
     let currentWeaponKey = 'pistol';
-    let ammo = WEAPONS.pistol.mag;
+    let ammoByWeapon = { pistol: 12, shotgun: 6, sniper: 4 };
     let isReloading = false;
+    let reloadTimer = null;
+    let shots = 0, hits = 0, lastShotAt = 0, lastZoneText = '-';
 
-    // Estado de partida
-    let myHp = 100;
-    let enemyHp = 100;
-    let shots = 0;
-    let hits = 0;
-    let score = { J1: 0, J2: 0 };
-    let roundOver = false;
-    let lastLandmarks = null;
-    let audioCtx = null;
+    let inSession = false;
+    let sessionMode = null;          // 'local' | 'online' | 'practice'
+    let roomCode = 'SALA-1';
+    let amHost = false;
+    let hostState = null;            // estado maestro (solo host)
+    let currentState = null;         // último estado aplicado (todos)
+    let currentTuple = { epoch: 0, hostId: '' };
+    let hostLastHeard = 0;
+    let joinStartedAt = 0;
+    let joinRejected = false;
+    let selectedTargetId = null;
+    let seenHitId = null;
+    let lastStateSig = '';
+    let localRoundOverAt = 0;
+    let autoNextMs = TIMING.autoNext;
+    let hostHitSeq = 0;
+    let practice = { hp: 100, kills: 0 };
+    let transport = null;
+    let relayAvailable = false;
+    let relayProbed = false;
 
-    const video = document.getElementById('video');
-    const canvas = document.getElementById('overlay');
+    const peers = new Map();         // id -> última vez visto (PING/JOIN/mensajes)
+    const presence = new Map();      // solo host: id -> última vez visto (PING/JOIN)
+    const hostArchive = new Map();   // solo host: id -> {score,kills,deaths,color}
+
+    let hostTimer = null, joinTimer = null, autoNextTimer = null, pingTimer = null, countdownTimer = null;
+    let joinBusy = false;
+    let wakeLock = null;
+    let audioCtx = null, toastTimer = null;
+
+    // ============================================================
+    // 3. REFERENCIAS DEL DOM
+    // ============================================================
+    const video = $('video');
+    const canvas = $('overlay');
     const ctx = canvas.getContext('2d');
-    const crosshair = document.getElementById('crosshair');
-    const toast = document.getElementById('toast');
-    const flash = document.getElementById('flash');
-    const hurtFlash = document.getElementById('hurtFlash');
-    const deadOverlay = document.getElementById('deadOverlay');
-    const winOverlay = document.getElementById('winOverlay');
+    const crosshair = $('crosshair');
+    const toast = $('toast');
+    const flash = $('flash');
+    const hurtFlash = $('hurtFlash');
+    const lobby = $('lobby');
+    const connStatus = $('connStatus');
+    const waitOverlay = $('waitOverlay');
+    const roundOverlay = $('roundOverlay');
+    const boardModal = $('boardModal');
+    const targetsEl = $('targets');
+    const scoreStrip = $('scoreStrip');
+    const btnJoin = $('btnJoin');
+    const btnFire = $('btnFire');
+    const btnReload = $('btnReload');
+    const btnReset = $('btnReset');
+
+    // ============================================================
+    // 4. HELPERS
+    // ============================================================
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const clone = (obj) => JSON.parse(JSON.stringify(obj));
+    const nowMs = () => Date.now();
+    const isNetwork = () => sessionMode === 'local' || sessionMode === 'online';
+    const fmtPct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
+
+    function normalizeRoom(value) {
+      return String(value || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24) || 'SALA-1';
+    }
+    function sanitizeName(value, fallback = 'Jugador') {
+      const s = String(value ?? '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 14);
+      return s || fallback;
+    }
+    function escapeHtml(s) { return esc(s); }
+
+    function showToast(msg, color = '#00ff88', duration = 1200) {
+      toast.textContent = msg;
+      toast.style.color = color;
+      toast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('show'), duration);
+    }
+
+    function vibrate(pattern) {
+      try {
+        if (!navigator.vibrate) return;
+        if (navigator.userActivation && navigator.userActivation.hasBeenActive === false) return;
+        navigator.vibrate(pattern);
+      } catch { /* no soportado */ }
+    }
 
     function initAudio() {
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      try {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      } catch { /* audio no disponible */ }
     }
 
     function playTone(freqStart, freqEnd, duration, type = 'sawtooth', vol = 0.3) {
-      initAudio();
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freqStart, audioCtx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(freqEnd, audioCtx.currentTime + duration);
-      gain.gain.setValueAtTime(vol, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
-      osc.connect(gain); gain.connect(audioCtx.destination);
-      osc.start(); osc.stop(audioCtx.currentTime + duration);
+      try {
+        initAudio();
+        if (!audioCtx) return;
+        const t0 = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(Math.max(1, freqStart), t0);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(1, freqEnd), t0 + duration);
+        gain.gain.setValueAtTime(vol, t0);
+        gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(t0);
+        osc.stop(t0 + duration + 0.02);
+      } catch { /* audio no disponible */ }
     }
 
-    function showToast(msg, color = '#00ff88') {
-      toast.textContent = msg;
-      toast.style.color = color;
-      toast.style.opacity = '1';
-      setTimeout(() => toast.style.opacity = '0', 1100);
+    function flashScreen(el, opacity, ms) {
+      try {
+        el.style.transition = 'none';
+        el.style.opacity = String(opacity);
+        requestAnimationFrame(() => {
+          el.style.transition = `opacity ${ms}ms ease-out`;
+          el.style.opacity = '0';
+        });
+      } catch { /* ignore */ }
     }
 
-    function updateHUD(lastZoneText = '-') {
-      const w = WEAPONS[currentWeaponKey];
-      document.getElementById('myRoleLbl').textContent = myRole;
-      document.getElementById('myHpText').textContent = myHp;
-      document.getElementById('enemyHpText').textContent = enemyHp;
-      document.getElementById('ammoText').textContent = isReloading ? '...' : `${ammo}/${w.mag}`;
-      document.getElementById('shotsCount').textContent = shots;
-      document.getElementById('hitsCount').textContent = hits;
-      document.getElementById('lastZone').textContent = lastZoneText;
-      document.getElementById('scoreJ1').textContent = score.J1;
-      document.getElementById('scoreJ2').textContent = score.J2;
-
-      crosshair.style.width = `${w.crosshair}px`;
-      crosshair.style.height = `${w.crosshair}px`;
-
-      const setBar = (id, hp) => {
-        const el = document.getElementById(id);
-        el.style.width = `${Math.max(0, hp)}%`;
-        el.style.background = hp > 50 ? '#00ff88' : hp > 20 ? '#facc15' : '#ff2e4c';
-      };
-      setBar('myHpFill', myHp);
-      setBar('enemyHpFill', enemyHp);
+    function safeStorageGet(key) {
+      try { return window.localStorage.getItem(key); } catch { return null; }
+    }
+    function safeStorageSet(key, value) {
+      try { if (value === null) window.localStorage.removeItem(key); else window.localStorage.setItem(key, value); } catch { /* modo privado */ }
     }
 
-    // --- Supabase Realtime ---
-    function connectRoom(room, role) {
-      roomCode = room.trim().toUpperCase() || 'SALA-1';
-      myRole = role;
+    // ============================================================
+    // 5. MEDIAPIPE POSE + CÁMARA + CAPA AR
+    // ============================================================
+    let pose = null, poseBase = null, posePromise = null, poseStatus = 'idle'; // idle | loading | ready | error
+    let cameraStream = null, cameraRunning = false, cameraToken = 0, isMirrored = false;
+    let lastLandmarks = null, lastLandmarksAt = 0;
+    let viewW = Math.max(1, window.innerWidth), viewH = Math.max(1, window.innerHeight), dpr = 1;
+    let lastPoseErrorLog = 0;
+    const LIMBS = [13, 14, 15, 16, 25, 26, 27, 28];
 
-      channel = sb.channel(`lasertag:${roomCode}`, {
-        config: { broadcast: { self: false } }
+    function loadScriptOnce(src, timeoutMs = 12000) {
+      return new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        let done = false;
+        const finish = (ok, err) => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          s.onload = null;
+          s.onerror = null;
+          if (ok) resolve();
+          else { try { s.remove(); } catch { /* ignore */ } reject(err || new Error('No se pudo cargar ' + src)); }
+        };
+        const timer = setTimeout(() => finish(false, new Error('Tiempo agotado al cargar ' + src)), timeoutMs);
+        s.src = src;
+        s.async = true;
+        s.crossOrigin = 'anonymous';
+        s.onload = () => finish(true);
+        s.onerror = () => finish(false);
+        document.head.appendChild(s);
       });
+    }
 
-      channel.on('broadcast', { event: 'game_event' }, ({ payload }) => {
-        if (payload.type === 'HIT' && payload.target === myRole && !roundOver) {
-          myHp = Math.max(0, myHp - payload.damage);
-          hurtFlash.style.opacity = '0.65';
-          setTimeout(() => hurtFlash.style.opacity = '0', 180);
-          if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
-          playTone(myHp <= 0 ? 320 : 150, 40, myHp <= 0 ? 0.5 : 0.18, 'square', 0.4);
+    function updateAiStatus() { if (typeof refreshLobbyStatus === 'function') refreshLobbyStatus(); }
 
-          if (myHp <= 0) {
-            roundOver = true;
-            const winner = myRole === 'J1' ? 'J2' : 'J1';
-            score[winner]++;
-            document.getElementById('deadReason').textContent = `Impacto fatal (${payload.weapon}) en: ${payload.zone}`;
-            deadOverlay.style.display = 'flex';
-          } else {
-            showToast(`-${payload.damage} (${payload.zone})`, '#ff2e4c');
+    function onPoseResults(results) {
+      try {
+        const lms = results && results.poseLandmarks ? results.poseLandmarks : null;
+        lastLandmarks = lms;
+        lastLandmarksAt = lms ? Date.now() : 0;
+        redrawOverlay();
+      } catch { /* nunca romper el bucle de IA */ }
+    }
+
+    async function ensurePose() {
+      if (pose) return pose;
+      if (posePromise) return posePromise;
+      poseStatus = 'loading';
+      updateAiStatus();
+      posePromise = (async () => {
+        if (NO_POSE) {
+          pose = { send: async () => {}, setOptions() {}, onResults() {}, initialize: async () => {} };
+          poseBase = 'stub';
+          poseStatus = 'ready';
+          return pose;
+        }
+        let lastErr = null;
+        for (const makeBase of POSE_BASES) {
+          const base = makeBase();
+          try {
+            try { window.Pose = undefined; } catch { /* ignore */ }
+            await loadScriptOnce(base + 'pose.js', 12000);
+            if (typeof window.Pose !== 'function') throw new Error('pose.js no definió Pose');
+            const inst = new window.Pose({ locateFile: (file) => base + file });
+            inst.setOptions({ modelComplexity: 0, smoothLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+            inst.onResults(onPoseResults);
+            if (typeof inst.initialize === 'function') await inst.initialize();
+            pose = inst;
+            poseBase = base;
+            poseStatus = 'ready';
+            return pose;
+          } catch (err) {
+            lastErr = err;
+            pose = null;
           }
-          updateHUD(payload.zone);
         }
-
-        if (payload.type === 'NEXT_ROUND') {
-          startNextRound();
-        }
-      });
-
-      channel.subscribe((status) => {
-        const badge = document.getElementById('netBadge');
-        badge.textContent = status === 'SUBSCRIBED' ? `● ${roomCode}` : `● ${status}`;
-        badge.style.color = status === 'SUBSCRIBED' ? '#00ff88' : '#facc15';
-      });
-    }
-
-    function sendEvent(payload) {
-      if (!channel) return;
-      channel.send({ type: 'broadcast', event: 'game_event', payload });
-    }
-
-    function startNextRound() {
-      myHp = 100;
-      enemyHp = 100;
-      ammo = WEAPONS[currentWeaponKey].mag;
-      isReloading = false;
-      roundOver = false;
-      deadOverlay.style.display = 'none';
-      winOverlay.style.display = 'none';
-      updateHUD('-');
-      showToast('¡NUEVA RONDA!', '#00ff88');
-    }
-
-    // --- MediaPipe Pose + Dibujo de Hitboxes ---
-    const pose = new Pose({
-      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`
-    });
-    pose.setOptions({
-      modelComplexity: 0,
-      smoothLandmarks: true,
-      minDetectionConfidence: 0.5,
-      minTrackingConfidence: 0.5
-    });
-
-    function drawHitboxes(landmarks) {
-      const W = canvas.width, H = canvas.height;
-      const r = WEAPONS[currentWeaponKey].radius;
-
-      // 1. Cabeza (rojo)
-      const nose = landmarks[0];
-      if (nose && nose.visibility > 0.4) {
-        ctx.strokeStyle = 'rgba(255, 46, 76, 0.9)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(nose.x * W, nose.y * H, r * Math.min(W, H), 0, Math.PI * 2);
-        ctx.stroke();
+        poseStatus = 'error';
+        throw new Error('No se pudo cargar el motor de IA de pose. En LAN usa el servidor incluido (incluye la IA); en online revisa tu conexión a internet.');
+      })();
+      posePromise.catch(() => { posePromise = null; updateAiStatus(); });
+      try {
+        const p = await posePromise;
+        poseStatus = 'ready';
+        updateAiStatus();
+        return p;
+      } catch (err) {
+        posePromise = null;
+        poseStatus = 'error';
+        updateAiStatus();
+        throw err;
       }
-
-      // 2. Torso (amarillo)
-      const ls = landmarks[11], rs = landmarks[12], lh = landmarks[23], rh = landmarks[24];
-      if (ls && rs && lh && rh) {
-        const minX = (Math.min(ls.x, rs.x, lh.x, rh.x) - 0.04) * W;
-        const maxX = (Math.max(ls.x, rs.x, lh.x, rh.x) + 0.04) * W;
-        const minY = (Math.min(ls.y, rs.y) - 0.02) * H;
-        const maxY = (Math.max(lh.y, rh.y) + 0.02) * H;
-        ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
-        ctx.fillStyle = 'rgba(250, 204, 21, 0.12)';
-        ctx.fillRect(minX, minY, maxX - minX, maxY - minY);
-        ctx.strokeRect(minX, minY, maxX - minX, maxY - minY);
-      }
-
-      // 3. Extremidades (cian)
-      const limbs = [13, 14, 15, 16, 25, 26, 27, 28];
-      ctx.strokeStyle = 'rgba(0, 229, 255, 0.75)';
-      limbs.forEach(idx => {
-        const p = landmarks[idx];
-        if (p && p.visibility > 0.4) {
-          ctx.beginPath();
-          ctx.arc(p.x * W, p.y * H, 18, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-      });
     }
 
-    pose.onResults((results) => {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    // ---------- Lienzo / coordenadas ----------
+    function resizeCanvas() {
+      viewW = Math.max(1, window.innerWidth);
+      viewH = Math.max(1, window.innerHeight);
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, Math.round(viewW * dpr));
+      canvas.height = Math.max(1, Math.round(viewH * dpr));
+      canvas.style.width = viewW + 'px';
+      canvas.style.height = viewH + 'px';
+      redrawOverlay();
+    }
 
-      lastLandmarks = results.poseLandmarks || null;
-      if (lastLandmarks) drawHitboxes(lastLandmarks);
-    });
-
-    async function startCamera() {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { exact: 'environment' }, width: { ideal: 640 }, height: { ideal: 480 } },
-        audio: false
-      }).catch(() => navigator.mediaDevices.getUserMedia({ video: true, audio: false }));
-
-      video.srcObject = stream;
-      await video.play();
-
-      const processFrame = async () => {
-        if (video.readyState >= 2) await pose.send({ image: video });
-        requestAnimationFrame(processFrame);
+    // El <video> usa object-fit: cover. Esta transformación pasa de coordenadas
+    // normalizadas de MediaPipe (0..1) a píxeles reales de la pantalla.
+    function getVideoMapping() {
+      const vw = video.videoWidth, vh = video.videoHeight;
+      if (!vw || !vh) return null;
+      const scale = Math.max(viewW / vw, viewH / vh);
+      const dw = vw * scale, dh = vh * scale;
+      return { dx: (viewW - dw) / 2, dy: (viewH - dh) / 2, dw, dh, mirror: isMirrored, min: Math.min(dw, dh) };
+    }
+    function lmToScreen(p, m) {
+      return { x: m.dx + (m.mirror ? 1 - p.x : p.x) * m.dw, y: m.dy + p.y * m.dh };
+    }
+    function visOk(p, min = 0.4) {
+      return !!p && (p.visibility === undefined || p.visibility > min);
+    }
+    function torsoRect(lms, m) {
+      const ls = lms[11], rs = lms[12], lh = lms[23], rh = lms[24];
+      if (!ls || !rs || !lh || !rh) return null;
+      const pts = [ls, rs, lh, rh].map((p) => lmToScreen(p, m));
+      return {
+        minX: Math.min(pts[0].x, pts[1].x, pts[2].x, pts[3].x) - 0.04 * m.dw,
+        maxX: Math.max(pts[0].x, pts[1].x, pts[2].x, pts[3].x) + 0.04 * m.dw,
+        minY: Math.min(pts[0].y, pts[1].y) - 0.02 * m.dh,
+        maxY: Math.max(pts[2].y, pts[3].y) + 0.02 * m.dh
       };
-      processFrame();
+    }
+
+    function hasFreshPose(maxAge = 650) {
+      return !!(lastLandmarks && lastLandmarksAt && (Date.now() - lastLandmarksAt) <= maxAge);
     }
 
     function checkHit() {
-      if (!lastLandmarks) return null;
+      if (!hasFreshPose()) return null;
+      const m = getVideoMapping();
+      if (!m) return null;
       const w = WEAPONS[currentWeaponKey];
-      const aimX = 0.5, aimY = 0.5;
-      const dist = (p) => Math.hypot(p.x - aimX, p.y - aimY);
+      const aimX = viewW / 2, aimY = viewH / 2;
+      const radiusPx = w.radius * m.min;
 
+      // 1. Cabeza
       const nose = lastLandmarks[0];
-      if (nose && nose.visibility > 0.4 && dist(nose) < w.radius) {
-        return { zone: 'CABEZA', damage: w.headDmg };
+      if (visOk(nose)) {
+        const s = lmToScreen(nose, m);
+        if (Math.hypot(s.x - aimX, s.y - aimY) < radiusPx) return { zone: 'CABEZA', damage: w.headDmg };
       }
-
-      const ls = lastLandmarks[11], rs = lastLandmarks[12], lh = lastLandmarks[23], rh = lastLandmarks[24];
-      if (ls && rs && lh && rh) {
-        const minX = Math.min(ls.x, rs.x, lh.x, rh.x) - 0.04;
-        const maxX = Math.max(ls.x, rs.x, lh.x, rh.x) + 0.04;
-        const minY = Math.min(ls.y, rs.y) - 0.02;
-        const maxY = Math.max(lh.y, rh.y) + 0.02;
-        if (aimX >= minX && aimX <= maxX && aimY >= minY && aimY <= maxY) {
-          return { zone: 'TORSO', damage: w.torsoDmg };
-        }
+      // 2. Torso
+      const tr = torsoRect(lastLandmarks, m);
+      if (tr && aimX >= tr.minX && aimX <= tr.maxX && aimY >= tr.minY && aimY <= tr.maxY) {
+        return { zone: 'TORSO', damage: w.torsoDmg };
       }
-
-      const limbs = [13, 14, 15, 16, 25, 26, 27, 28];
-      for (const idx of limbs) {
+      // 3. Extremidades
+      const limbPx = (w.radius + 0.01) * m.min;
+      for (const idx of LIMBS) {
         const p = lastLandmarks[idx];
-        if (p && p.visibility > 0.4 && dist(p) < w.radius + 0.01) {
-          return { zone: 'EXTREMIDAD', damage: w.limbDmg };
-        }
+        if (!visOk(p)) continue;
+        const s = lmToScreen(p, m);
+        if (Math.hypot(s.x - aimX, s.y - aimY) < limbPx) return { zone: 'EXTREMIDAD', damage: w.limbDmg };
       }
       return null;
     }
 
+    function redrawOverlay() {
+      if (!ctx) return;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, viewW, viewH);
+      const lms = lastLandmarks;
+      if (!lms) return;
+      const m = getVideoMapping();
+      if (!m) return;
+      const w = WEAPONS[currentWeaponKey];
+      const radiusPx = w.radius * m.min;
+
+      // Torso (amarillo)
+      const tr = torsoRect(lms, m);
+      if (tr) {
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.9)';
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.10)';
+        ctx.fillRect(tr.minX, tr.minY, tr.maxX - tr.minX, tr.maxY - tr.minY);
+        ctx.strokeRect(tr.minX, tr.minY, tr.maxX - tr.minX, tr.maxY - tr.minY);
+      }
+      // Extremidades (cian) con el radio real de impacto
+      const limbPx = (w.radius + 0.01) * m.min;
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.75)';
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.06)';
+      for (const idx of LIMBS) {
+        const p = lms[idx];
+        if (!visOk(p)) continue;
+        const s = lmToScreen(p, m);
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, limbPx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      // Cabeza (rojo)
+      const nose = lms[0];
+      if (visOk(nose)) {
+        const s = lmToScreen(nose, m);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(255, 59, 92, 0.95)';
+        ctx.fillStyle = 'rgba(255, 59, 92, 0.12)';
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, radiusPx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // ---------- Cámara ----------
+    const CAMERA_ATTEMPTS = [
+      { video: { facingMode: { ideal: 'environment' }, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false },
+      { video: { facingMode: { ideal: 'environment' } }, audio: false },
+      { video: true, audio: false }
+    ];
+
+    function describeCameraError(err) {
+      const name = err && err.name;
+      if (name === 'NotAllowedError' || name === 'SecurityError') return 'Permiso de cámara denegado. Actívalo en los ajustes del navegador y vuelve a intentar.';
+      if (name === 'NotFoundError' || name === 'DevicesNotFoundError') return 'No se encontró ninguna cámara en este dispositivo.';
+      if (name === 'NotReadableError' || name === 'TrackStartError') return 'La cámara está ocupada por otra aplicación. Ciérrala y vuelve a intentar.';
+      if (name === 'OverconstrainedError') return 'La cámara no admite la configuración solicitada.';
+      return 'No se pudo iniciar la cámara' + (err && err.message ? ': ' + err.message : '.');
+    }
+
+    function stopCamera() {
+      cameraRunning = false;
+      cameraToken++;
+      if (cameraStream) {
+        try { cameraStream.getTracks().forEach((t) => { try { t.stop(); } catch { /* ignore */ } }); } catch { /* ignore */ }
+        cameraStream = null;
+      }
+      try { video.pause(); } catch { /* ignore */ }
+      try { video.srcObject = null; } catch { /* ignore */ }
+      lastLandmarks = null;
+      lastLandmarksAt = 0;
+      isMirrored = false;
+      video.classList.remove('mirror');
+      redrawOverlay();
+    }
+
+    async function startCamera() {
+      stopCamera();
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+        throw new Error('La cámara requiere HTTPS o localhost. Abre la página desde la URL segura del servidor (https://IP:8443 o http://localhost:8080).');
+      }
+      let stream = null, lastErr = null;
+      for (const constraints of CAMERA_ATTEMPTS) {
+        try { stream = await navigator.mediaDevices.getUserMedia(constraints); break; }
+        catch (err) {
+          lastErr = err;
+          if (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) break;
+        }
+      }
+      if (!stream) throw new Error(describeCameraError(lastErr));
+      cameraStream = stream;
+
+      let facing = '';
+      try {
+        const track = stream.getVideoTracks()[0];
+        const st = track && track.getSettings ? track.getSettings() : {};
+        facing = String(st.facingMode || '');
+        if (!facing && track && track.label) {
+          const label = track.label.toLowerCase();
+          if (/back|rear|trasera|environment/.test(label)) facing = 'environment';
+          else if (/front|user|delantera/.test(label)) facing = 'user';
+        }
+      } catch { /* ignore */ }
+      isMirrored = facing !== 'environment';
+      video.classList.toggle('mirror', isMirrored);
+      video.muted = true;
+      video.playsInline = true;
+      video.srcObject = stream;
+
+      await new Promise((resolve) => {
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          video.removeEventListener('loadedmetadata', finish);
+          resolve();
+        };
+        const timer = setTimeout(finish, 2500);
+        video.addEventListener('loadedmetadata', finish);
+        if (video.readyState >= 1) finish();
+      });
+      try { await video.play(); } catch { /* algunos navegadores lo permiten tras el gesto de entrar */ }
+
+      cameraRunning = true;
+      const token = ++cameraToken;
+      resizeCanvas();
+      processFrame(token);
+    }
+
+    async function processFrame(token) {
+      if (!cameraRunning || token !== cameraToken) return;
+      try {
+        if (pose && poseStatus === 'ready' && video.readyState >= 2 && video.videoWidth > 0) {
+          await pose.send({ image: video });
+        }
+      } catch (err) {
+        if (Date.now() - lastPoseErrorLog > 4000) {
+          lastPoseErrorLog = Date.now();
+          console.warn('Fallo temporal de MediaPipe Pose:', err);
+        }
+      }
+      if (!cameraRunning || token !== cameraToken) return;
+      requestAnimationFrame(() => processFrame(token));
+    }
+
+    // ============================================================
+    // 6. TRANSPORTES DE RED (LAN WebSocket / Supabase Realtime)
+    // ============================================================
+    let supabaseLibPromise = null;
+
+    function loadSupabaseLib() {
+      if (window.supabase && typeof window.supabase.createClient === 'function') return Promise.resolve(window.supabase);
+      if (supabaseLibPromise) return supabaseLibPromise;
+      const p = (async () => {
+        let lastErr = null;
+        for (const src of SUPABASE_LIBS) {
+          try {
+            await loadScriptOnce(src, 10000);
+            if (window.supabase && typeof window.supabase.createClient === 'function') return window.supabase;
+            throw new Error('Librería inválida');
+          } catch (err) { lastErr = err; }
+        }
+        throw new Error('No se pudo cargar supabase-js (revisa tu conexión a internet).');
+      })();
+      supabaseLibPromise = p;
+      p.catch(() => { if (supabaseLibPromise === p) supabaseLibPromise = null; });
+      return p;
+    }
+
+    function createLocalTransport(room, handlers) {
+      let ws = null, closedByUser = false, everConnected = false, reconnectTimer = null, connectTimer = null;
+      let connectResolve = null, connectReject = null;
+
+      function url() {
+        if (!/^https?:$/.test(location.protocol)) return null;
+        return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
+      }
+      function settleOk() {
+        if (!connectResolve) return;
+        const r = connectResolve; connectResolve = connectReject = null; clearTimeout(connectTimer); r();
+      }
+      function settleErr(err) {
+        if (!connectReject) return;
+        const r = connectReject; connectResolve = connectReject = null; clearTimeout(connectTimer); r(err);
+      }
+      function scheduleReconnect() {
+        if (closedByUser || reconnectTimer) return;
+        reconnectTimer = setTimeout(() => {
+          reconnectTimer = null;
+          if (!closedByUser) open();
+        }, 1500);
+      }
+      function open() {
+        if (closedByUser) return;
+        const target = url();
+        if (!target) {
+          const err = new Error('El modo LAN necesita abrir la página desde el servidor local (http://localhost:8080 o https://IP:8443).');
+          if (!everConnected) { closedByUser = true; settleErr(err); } else handlers.onStatus('error');
+          return;
+        }
+        let socket;
+        try { socket = new WebSocket(target); }
+        catch (err) {
+          if (!everConnected) { closedByUser = true; settleErr(new Error('No se pudo abrir la conexión WebSocket.')); }
+          else { handlers.onStatus('reconnecting'); scheduleReconnect(); }
+          return;
+        }
+        ws = socket;
+        let joinedThisTry = false;
+        socket.addEventListener('open', () => {
+          try { socket.send(JSON.stringify({ t: 'join', room, id: myId })); } catch { /* ignore */ }
+        });
+        socket.addEventListener('message', (ev) => {
+          if (socket !== ws || closedByUser) return;
+          let msg;
+          try { msg = JSON.parse(ev.data); } catch { return; }
+          if (!msg || typeof msg !== 'object') return;
+          if (msg.t === 'joined') {
+            joinedThisTry = true;
+            const wasReconnect = everConnected;
+            everConnected = true;
+            if (handlers.onStatus) handlers.onStatus('connected');
+            settleOk();
+            if (wasReconnect && handlers.onReconnected) handlers.onReconnected();
+            return;
+          }
+          if (msg.t === 'error') {
+            const full = msg.code === 'ROOM_FULL';
+            const err = new Error(full ? 'La sala está llena (máximo 6 jugadores). Prueba con otro código de sala.' : (msg.message || 'Error de conexión con el servidor local.'));
+            err.code = msg.code || 'ERROR';
+            closedByUser = true;
+            try { socket.close(); } catch { /* ignore */ }
+            if (!everConnected) settleErr(err);
+            else handlers.onFatal(err);
+            return;
+          }
+          if (msg.t === 'msg' && msg.data && typeof msg.data === 'object') handlers.onMessage(msg.data);
+        });
+        socket.addEventListener('close', () => {
+          if (socket !== ws) return;
+          ws = null;
+          if (closedByUser) { settleErr(new Error('No se pudo conectar al servidor local. Ejecuta iniciar-servidor.bat y abre la página desde la URL que muestra.')); return; }
+          if (!everConnected) {
+            closedByUser = true;
+            settleErr(new Error('No se pudo conectar al servidor local. Ejecuta iniciar-servidor.bat y abre la página desde la URL que muestra.'));
+            return;
+          }
+          if (handlers.onStatus) handlers.onStatus('reconnecting');
+          scheduleReconnect();
+        });
+        socket.addEventListener('error', () => { /* el evento close gestiona el reintento */ });
+      }
+
+      return {
+        connect() {
+          return new Promise((resolve, reject) => {
+            connectResolve = resolve;
+            connectReject = reject;
+            connectTimer = setTimeout(() => {
+              closedByUser = true;
+              try { if (ws) ws.close(); } catch { /* ignore */ }
+              settleErr(new Error('Tiempo de espera agotado conectando con el servidor local.'));
+            }, 6000);
+            open();
+          });
+        },
+        send(msg) {
+          if (!ws || closedByUser || ws.readyState !== 1) return;
+          try { ws.send(JSON.stringify({ t: 'msg', data: msg })); } catch { /* ignore */ }
+        },
+        disconnect() {
+          closedByUser = true;
+          clearTimeout(reconnectTimer); reconnectTimer = null;
+          clearTimeout(connectTimer);
+          connectResolve = connectReject = null;
+          const old = ws; ws = null;
+          if (old) { try { old.close(1000); } catch { /* ignore */ } }
+        }
+      };
+    }
+
+    function createSupabaseTransport(room, cfg, handlers) {
+      const channelName = 'lasertag:' + room;
+      const eventName = 'game_event';
+      let client = null, channel = null, closedByUser = false, everConnected = false, rejoinTimer = null;
+      let connectResolve = null, connectReject = null, connectTimer = null;
+
+      function settleOk() {
+        if (!connectResolve) return;
+        const r = connectResolve; connectResolve = connectReject = null; clearTimeout(connectTimer); r();
+      }
+      function settleErr(err) {
+        if (!connectReject) return;
+        const r = connectReject; connectResolve = connectReject = null; clearTimeout(connectTimer); clearTimeout(connectTimer); r(err);
+      }
+      function scheduleRejoin() {
+        if (closedByUser || rejoinTimer) return;
+        rejoinTimer = setTimeout(() => { rejoinTimer = null; if (!closedByUser) openChannel(); }, 2000);
+      }
+      function openChannel() {
+        if (closedByUser) return;
+        try {
+          if (channel) { const old = channel; channel = null; try { client.removeChannel(old); } catch { /* ignore */ } }
+          const ch = client.channel(channelName, { config: { broadcast: { self: false, ack: false } } });
+          channel = ch;
+          ch.on('broadcast', { event: eventName }, (incoming) => {
+            if (channel !== ch || closedByUser) return;
+            // supabase-js suele entregar directamente el payload; si entregara el sobre, lo desempaquetamos.
+            const data = incoming && typeof incoming === 'object' && incoming.type === 'broadcast' && incoming.payload && typeof incoming.payload === 'object'
+              ? incoming.payload
+              : incoming;
+            if (data && typeof data === 'object') handlers.onMessage(data);
+          });
+          ch.subscribe((status) => {
+            if (channel !== ch || closedByUser) return;
+            if (status === 'SUBSCRIBED') {
+              const wasReconnect = everConnected;
+              everConnected = true;
+              if (handlers.onStatus) handlers.onStatus('connected');
+              settleOk();
+              if (wasReconnect && handlers.onReconnected) handlers.onReconnected();
+            } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+              if (!everConnected) {
+                closedByUser = true;
+                settleErr(new Error('No se pudo conectar a Supabase Realtime. Revisa la URL, la clave y tu conexión a internet.'));
+              } else {
+                if (handlers.onStatus) handlers.onStatus('reconnecting');
+                scheduleRejoin();
+              }
+            }
+          });
+        } catch (err) {
+          if (!everConnected) { closedByUser = true; settleErr(new Error('Error de Supabase: ' + err.message)); }
+          else { if (handlers.onStatus) handlers.onStatus('reconnecting'); scheduleRejoin(); }
+        }
+      }
+
+      return {
+        connect() {
+          return new Promise((resolve, reject) => {
+            try {
+              if (!window.supabase || typeof window.supabase.createClient !== 'function') throw new Error('La librería de Supabase no está cargada.');
+              client = window.supabase.createClient(cfg.url, cfg.key);
+            } catch (err) {
+              reject(new Error('No se pudo iniciar Supabase: ' + err.message));
+              return;
+            }
+            connectResolve = resolve;
+            connectReject = reject;
+            connectTimer = setTimeout(() => {
+              if (connectReject) {
+                closedByUser = true;
+                settleErr(new Error('Tiempo de espera agotado conectando con Supabase Realtime.'));
+              }
+            }, 12000);
+            openChannel();
+          });
+        },
+        send(msg) {
+          if (!channel || closedByUser) return;
+          try {
+            const p = channel.send({ type: 'broadcast', event: eventName, payload: msg });
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+          } catch { /* ignore */ }
+        },
+        disconnect() {
+          closedByUser = true;
+          clearTimeout(rejoinTimer); rejoinTimer = null;
+          clearTimeout(connectTimer);
+          connectResolve = connectReject = null;
+          const ch = channel, cl = client;
+          channel = null; client = null;
+          try { if (ch) ch.unsubscribe(); } catch { /* ignore */ }
+          try { if (cl && ch) cl.removeChannel(ch); } catch { /* ignore */ }
+        }
+      };
+    }
+
+    // ---------- Configuración Supabase ----------
+    function cleanSupaUrl(u) { return String(u || '').trim().replace(/\/+$/, ''); }
+    function cleanSupaKey(k) { return String(k || '').trim(); }
+    function isValidSupaUrl(url) { return /^https?:\/\/[^\s]+$/i.test(url) && !/TU_SUPABASE/i.test(url); }
+    function isValidSupaKey(key) { return key.length >= 20 && !/\s/.test(key) && !/TU_SUPABASE/i.test(key); }
+
+    function getSupabaseConfig() {
+      const raw = safeStorageGet(STORAGE_KEY);
+      if (raw) {
+        try {
+          const o = JSON.parse(raw);
+          const url = cleanSupaUrl(o && o.url), key = cleanSupaKey(o && o.key);
+          if (isValidSupaUrl(url) && isValidSupaKey(key)) return { url, key, source: 'local' };
+        } catch { /* ignorar configuración corrupta */ }
+      }
+      const c = window.APP_CONFIG || {};
+      const url = cleanSupaUrl(c.SUPABASE_URL), key = cleanSupaKey(c.SUPABASE_ANON_KEY);
+      if (isValidSupaUrl(url) && isValidSupaKey(key)) return { url, key, source: 'config' };
+      return null;
+    }
+
+    async function probeRelay() {
+      if (!/^https?:$/.test(location.protocol)) return false;
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 1500);
+        const res = await fetch('/health', { cache: 'no-store', signal: ctrl.signal });
+        clearTimeout(timer);
+        if (!res.ok) return false;
+        const data = await res.json();
+        return !!(data && data.relay === true);
+      } catch { return false; }
+    }
+
+    function resolveMode(requested) {
+      if (requested === 'practice') return 'practice';
+      if (requested === 'local') return 'local';
+      if (requested === 'online') return 'online';
+      if (relayAvailable) return 'local';
+      if (getSupabaseConfig()) return 'online';
+      return 'practice';
+    }
+
+    // ============================================================
+    // 7. PROTOCOLO DE PARTIDA (host autoritativo + elección de host)
+    // ============================================================
+    const hostLastHitAt = new Map();
+    let lastRejoinSentAt = 0;
+
+    function transportSend(msg) {
+      if (!transport) return;
+      transport.send({ ...msg, from: myId });
+    }
+
+    // Devuelve >0 si "a" tiene más autoridad que "b".
+    // Mayor época gana; a igual época gana el hostId lexicográficamente menor.
+    function compareTuple(a, b) {
+      const ea = a.epoch | 0, eb = b.epoch | 0;
+      if (ea !== eb) return ea - eb;
+      if (a.hostId === b.hostId) return 0;
+      if (!a.hostId) return -1;
+      if (!b.hostId) return 1;
+      return a.hostId < b.hostId ? 1 : -1;
+    }
+
+    function makePlayer(id, name, color, archived) {
+      return {
+        id, name: sanitizeName(name), color: /^#[0-9a-f]{6}$/i.test(color || '') ? color : PLAYER_COLORS[0],
+        hp: 100, alive: true,
+        score: Math.max(0, (archived && archived.score) | 0),
+        kills: Math.max(0, (archived && archived.kills) | 0),
+        deaths: Math.max(0, (archived && archived.deaths) | 0),
+        eliminatedBy: null
+      };
+    }
+
+    function sanitizeState(st) {
+      if (!st || typeof st !== 'object' || !Array.isArray(st.players)) return null;
+      const out = {
+        room: normalizeRoom(st.room || roomCode),
+        hostId: String(st.hostId || ''),
+        epoch: Math.max(0, st.epoch | 0),
+        round: Math.max(0, st.round | 0),
+        phase: ['waiting', 'playing', 'round_over'].includes(st.phase) ? st.phase : 'waiting',
+        players: [],
+        winnerId: st.winnerId ? String(st.winnerId) : null,
+        winnerName: String(st.winnerName || '').slice(0, 14),
+        lastHit: null,
+        updatedAt: Number(st.updatedAt) || 0
+      };
+      for (const p of st.players.slice(0, MAX_PLAYERS)) {
+        if (!p || typeof p !== 'object' || !p.id) continue;
+        out.players.push({
+          id: String(p.id).slice(0, 64),
+          name: sanitizeName(p.name),
+          color: /^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color : PLAYER_COLORS[0],
+          hp: clamp(Number(p.hp) || 0, 0, 100),
+          alive: !!p.alive,
+          score: Math.max(0, p.score | 0),
+          kills: Math.max(0, p.kills | 0),
+          deaths: Math.max(0, p.deaths | 0),
+          eliminatedBy: p.eliminatedBy ? String(p.eliminatedBy) : null
+        });
+      }
+      const lh = st.lastHit;
+      if (lh && typeof lh === 'object' && lh.id) {
+        out.lastHit = {
+          id: String(lh.id), attackerId: String(lh.attackerId || ''), attackerName: sanitizeName(lh.attackerName, '?'),
+          victimId: String(lh.victimId || ''), victimName: sanitizeName(lh.victimName, '?'),
+          zone: String(lh.zone || ''), damage: clamp(Number(lh.damage) || 0, 0, 100),
+          weapon: String(lh.weapon || ''), weaponName: String(lh.weaponName || '').slice(0, 20),
+          killed: !!lh.killed, at: Number(lh.at) || 0
+        };
+      }
+      return out;
+    }
+
+    function stopJoinRetries() {
+      if (joinTimer) { clearInterval(joinTimer); joinTimer = null; }
+    }
+    function stopHostLoop() {
+      if (hostTimer) { clearInterval(hostTimer); hostTimer = null; }
+    }
+    function stopSessionTicker() {
+      if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+    }
+    function clearAutoNext() {
+      if (autoNextTimer) { clearTimeout(autoNextTimer); autoNextTimer = null; }
+    }
+    let lastPingSentAt = 0;
+
+    // ---------- Mutaciones del estado maestro (solo host) ----------
+    function setWaitingState() {
+      clearAutoNext();
+      const st = hostState;
+      if (!st) return;
+      st.phase = 'waiting';
+      st.winnerId = null;
+      st.winnerName = '';
+      st.lastHit = null;
+      for (const p of st.players) { p.hp = 100; p.alive = true; p.eliminatedBy = null; }
+    }
+
+    function resetForNewRound() {
+      clearAutoNext();
+      const st = hostState;
+      if (!st) return;
+      st.round += 1;
+      st.phase = 'playing';
+      st.winnerId = null;
+      st.winnerName = '';
+      st.lastHit = null;
+      for (const p of st.players) { p.hp = 100; p.alive = true; p.eliminatedBy = null; }
+    }
+
+    function scheduleAutoNext(ms) {
+      clearAutoNext();
+      autoNextMs = ms;
+      if (!amHost || !hostState) return;
+      autoNextTimer = setTimeout(() => {
+        autoNextTimer = null;
+        if (amHost && hostState && hostState.phase === 'round_over') hostStartRound();
+      }, ms);
+    }
+
+    function hostEndRound(winner) {
+      const st = hostState;
+      if (!st) return;
+      st.phase = 'round_over';
+      if (winner) {
+        winner.score += 1;
+        st.winnerId = winner.id;
+        st.winnerName = winner.name;
+      } else {
+        st.winnerId = null;
+        st.winnerName = '';
+      }
+      scheduleAutoNext(TIMING.autoNext);
+    }
+
+    function hostEvaluateRoster(startIfWaiting) {
+      const st = hostState;
+      if (!st) return;
+      if (st.players.length < 2) {
+        if (st.phase !== 'waiting' || st.winnerId || st.winnerName || st.lastHit || st.players.some((p) => !p.alive || p.hp !== 100)) {
+          setWaitingState();
+        }
+        return;
+      }
+      if (st.phase === 'waiting') {
+        if (startIfWaiting) resetForNewRound();
+        return;
+      }
+      if (st.phase === 'playing') {
+        const alive = st.players.filter((p) => p.alive);
+        if (alive.length <= 1) hostEndRound(alive[0] || null);
+      }
+    }
+
+    function hostStartRound() {
+      if (!amHost || !hostState) return;
+      if (hostState.players.length < 2) {
+        setWaitingState();
+        publishState();
+        return;
+      }
+      resetForNewRound();
+      publishState();
+    }
+
+    function publishState() {
+      if (!amHost || !hostState || !isNetwork() || !inSession) return;
+      hostState.room = roomCode;
+      hostState.hostId = myId;
+      hostState.epoch = currentTuple.epoch;
+      hostState.updatedAt = nowMs();
+      const snapshot = clone(hostState);
+      transportSend({ type: 'STATE', from: myId, state: snapshot });
+      hostLastHeard = nowMs();
+      applyState(snapshot);
+    }
+
+    function hostTick() {
+      if (!amHost || !hostState || !isNetwork() || !inSession) return;
+      const now = nowMs();
+      presence.set(myId, now);
+      for (const p of [...hostState.players]) {
+        if (p.id === myId) continue;
+        if (now - (presence.get(p.id) || 0) > TIMING.playerTimeout) hostRemovePlayer(p.id);
+      }
+      hostEvaluateRoster(true);
+      publishState();
+    }
+
+    function hostRemovePlayer(id) {
+      if (!amHost || !hostState) return false;
+      const idx = hostState.players.findIndex((p) => p.id === id);
+      presence.delete(id);
+      if (idx < 0) return false;
+      const [p] = hostState.players.splice(idx, 1);
+      hostArchive.set(id, { score: p.score, kills: p.kills, deaths: p.deaths, color: p.color, name: p.name });
+      return true;
+    }
+
+    function startHostLoop() {
+      stopHostLoop();
+      hostTimer = setInterval(hostTick, TIMING.hostHeartbeat);
+    }
+
+    function stepDownAsHost() {
+      amHost = false;
+      stopHostLoop();
+      clearAutoNext();
+      hostState = null;
+      hostArchive.clear();
+    }
+
+    // ---------- Convertirse en host (sala nueva o migración) ----------
+    function becomeHost() {
+      if (!isNetwork() || !inSession) return;
+      stopJoinRetries();
+      amHost = true;
+      const now = nowMs();
+      const prevEpoch = Math.max(currentTuple.epoch | 0, currentState ? currentState.epoch | 0 : 0, 0);
+      const newEpoch = prevEpoch + 1;
+      let st;
+      if (currentState) st = clone(currentState);
+      else st = { room: roomCode, hostId: myId, epoch: newEpoch, round: 0, phase: 'waiting', players: [], winnerId: null, winnerName: '', lastHit: null, updatedAt: now };
+
+      const keep = new Set([myId]);
+      for (const [id, t] of peers) {
+        if (id !== myId && now - t <= TIMING.peerTimeout) keep.add(id);
+      }
+      const cleaned = [];
+      for (const p of Array.isArray(st.players) ? st.players : []) {
+        if (!p || !p.id || !keep.has(p.id)) continue;
+        cleaned.push({
+          id: String(p.id).slice(0, 64), name: sanitizeName(p.name, 'Jugador'),
+          color: /^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color : PLAYER_COLORS[0],
+          hp: clamp(Number(p.hp) || 0, 0, 100), alive: !!p.alive,
+          score: Math.max(0, p.score | 0), kills: Math.max(0, p.kills | 0), deaths: Math.max(0, p.deaths | 0),
+          eliminatedBy: p.eliminatedBy ? String(p.eliminatedBy) : null
+        });
+      }
+      st.players = cleaned;
+      let mine = st.players.find((p) => p.id === myId);
+      if (!mine) {
+        const used = new Set(st.players.map((p) => p.color));
+        const color = PLAYER_COLORS.find((c) => !used.has(c)) || PLAYER_COLORS[0];
+        mine = makePlayer(myId, me.name, color);
+        st.players.push(mine);
+      } else {
+        mine.name = sanitizeName(me.name, mine.name);
+      }
+      st.hostId = myId;
+      st.epoch = newEpoch;
+      st.room = roomCode;
+      st.updatedAt = now;
+      if (!['waiting', 'playing', 'round_over'].includes(st.phase)) st.phase = 'waiting';
+      if (!st.lastHit) st.lastHit = null;
+      hostState = st;
+      currentTuple = { epoch: newEpoch, hostId: myId };
+      hostLastHeard = now;
+      hostArchive.clear();
+      hostLastHitAt.clear();
+      presence.clear();
+      presence.set(myId, now);
+
+      hostEvaluateRoster(true);
+      if (hostState.phase === 'round_over') {
+        clearAutoNext();
+        scheduleAutoNext(TIMING.migrationAutoNext);
+      }
+      transportSend({ type: 'HOST_CLAIM', from: myId, epoch: newEpoch, hostId: myId });
+      startHostLoop();
+      publishState();
+    }
+
+    // ---------- Elección de host ----------
+    function maybeElectHost(now) {
+      const oldHostId = currentState ? currentState.hostId : currentTuple.hostId;
+      const recent = [];
+      for (const [id, t] of peers) {
+        if (id === myId || id === oldHostId) continue;
+        if (now - t <= TIMING.peerTimeout) recent.push(id);
+      }
+      const candidates = [myId, ...recent].sort();
+      if (candidates[0] === myId) { becomeHost(); return; }
+      if (!currentState) {
+        if (now - joinStartedAt > TIMING.joinMax) becomeHost();
+      } else if (now - hostLastHeard > TIMING.hostTimeout + 2500) {
+        // El candidato elegido no respondió; reclamar como respaldo.
+        becomeHost();
+      }
+    }
+
+    function sessionTick() {
+      if (!isNetwork() || !inSession) return;
+      const now = nowMs();
+      if (now - lastPingSentAt >= TIMING.ping) {
+        lastPingSentAt = now;
+        transportSend({ type: 'PING', name: me.name });
+      }
+      if (!amHost) {
+        const stale = currentState ? (now - hostLastHeard > TIMING.hostTimeout) : (now - joinStartedAt > TIMING.joinGrace);
+        if (stale) maybeElectHost(now);
+      }
+    }
+
+    function startSessionTicker() {
+      stopSessionTicker();
+      lastPingSentAt = 0;
+      pingTimer = setInterval(sessionTick, 500);
+    }
+
+    // ---------- Mensajes entrantes ----------
+    function handleMessage(msg) {
+      if (!msg || typeof msg !== 'object' || !isNetwork() || !inSession) return;
+      if (msg.to && msg.to !== myId) return;
+      const now = nowMs();
+      const from = String(msg.from || '');
+      if (from && from !== myId) {
+        peers.set(from, now);
+        if (peers.size > 40) {
+          for (const [id, t] of peers) if (now - t > 30000) peers.delete(id);
+        }
+      }
+      switch (msg.type) {
+        case 'STATE': onRemoteState(msg); break;
+        case 'HOST_CLAIM': onHostClaim(msg); break;
+        case 'JOIN_ROOM': if (amHost) hostOnJoin(msg); break;
+        case 'PING': if (amHost) hostOnPing(msg); break;
+        case 'HIT_REQ': if (amHost) hostOnHitRequest(msg); break;
+        case 'NEXT_ROUND_REQ': if (amHost && hostState && hostState.phase === 'round_over') hostStartRound(); break;
+        case 'ROOM_FULL': if (!amHost && !joinRejected) { joinRejected = true; rejectSession('La sala está llena (máximo 6 jugadores). Prueba con otro código de sala.'); } break;
+        case 'LEAVE':
+        case 'PEER_LEFT': onPeerLeft(from); break;
+        default: break; // PEER_JOINED y tipos desconocidos se ignoran
+      }
+    }
+
+    function onRemoteState(msg) {
+      const st = sanitizeState(msg.state);
+      if (!st || st.room !== roomCode || !st.hostId) return;
+      const tuple = { epoch: st.epoch, hostId: st.hostId };
+      const cmp = compareTuple(tuple, currentTuple);
+      if (amHost) {
+        if (cmp <= 0) return; // sigo siendo la autoridad vigente
+        stepDownAsHost();
+      } else if (cmp < 0) {
+        return;
+      }
+      if (cmp > 0) currentTuple = tuple;
+      hostLastHeard = nowMs();
+      applyState(st);
+    }
+
+    function onHostClaim(msg) {
+      const epoch = Math.max(0, msg.epoch | 0);
+      const hostId = String(msg.hostId || msg.from || '');
+      if (!hostId) return;
+      const incoming = { epoch, hostId };
+      const cmp = compareTuple(incoming, currentTuple);
+      if (cmp <= 0) return;
+      if (amHost) stepDownAsHost();
+      currentTuple = incoming;
+    }
+
+    function onPeerLeft(id) {
+      if (!id || id === myId) return;
+      peers.delete(id);
+      if (amHost && hostState) {
+        if (hostRemovePlayer(id)) {
+          hostEvaluateRoster(true);
+          publishState();
+        }
+      } else if (currentTuple.hostId === id) {
+        hostLastHeard = 0; // el host se marchó: adelantar la elección
+      }
+    }
+
+    // ---------- Handlers del host ----------
+    function sendJoinRoom() {
+      if (!isNetwork() || !inSession) return;
+      transportSend({ type: 'JOIN_ROOM', name: me.name });
+    }
+
+    function requestRejoinIfNeeded() {
+      const now = nowMs();
+      if (now - lastRejoinSentAt < 800) return;
+      lastRejoinSentAt = now;
+      sendJoinRoom();
+      transportSend({ type: 'PING', name: me.name });
+    }
+
+    function hostOnJoin(msg) {
+      if (!amHost || !hostState) return;
+      const id = String(msg.from || '');
+      if (!id || id === myId) return;
+      presence.set(id, nowMs());
+      const existing = hostState.players.find((p) => p.id === id);
+      if (existing) {
+        const nm = sanitizeName(msg.name, existing.name);
+        if (nm && nm !== existing.name) existing.name = nm;
+        publishState();
+        return;
+      }
+      if (hostState.players.length >= MAX_PLAYERS) {
+        transportSend({ type: 'ROOM_FULL', from: myId, to: id, code: 'ROOM_FULL' });
+        publishState();
+        return;
+      }
+      const used = new Set(hostState.players.map((p) => p.color));
+      const arch = hostArchive.get(id);
+      const color = arch && arch.color && !used.has(arch.color)
+        ? arch.color
+        : (PLAYER_COLORS.find((c) => !used.has(c)) || PLAYER_COLORS[0]);
+      hostState.players.push(makePlayer(id, msg.name, color, arch));
+      hostArchive.delete(id);
+      if (hostState.phase === 'waiting' && hostState.players.length >= 2) hostStartRound();
+      else publishState();
+    }
+
+    function hostOnPing(msg) {
+      if (!amHost || !hostState) return;
+      const id = String(msg.from || '');
+      if (!id || id === myId) return;
+      presence.set(id, nowMs());
+    }
+
+    function hostOnHitRequest(msg) {
+      if (!amHost || !hostState) return;
+      const st = hostState;
+      if (st.phase !== 'playing') return;
+      const attackerId = String(msg.from || '');
+      const targetId = String(msg.targetId || '');
+      if (!attackerId || !targetId || attackerId === targetId) return;
+      const attacker = st.players.find((p) => p.id === attackerId);
+      const victim = st.players.find((p) => p.id === targetId);
+      if (!attacker || !victim || !attacker.alive || !victim.alive) return;
+      const w = WEAPONS[msg.weapon];
+      const dmgKey = ZONE_DAMAGE_KEY[msg.zone];
+      if (!w || !dmgKey) return;
+      const now = nowMs();
+      if (now - (hostLastHitAt.get(attackerId) || 0) < 120) return;
+      hostLastHitAt.set(attackerId, now);
+
+      const damage = w[dmgKey];
+      victim.hp = Math.max(0, victim.hp - damage);
+      const killed = victim.hp <= 0;
+      if (killed) {
+        victim.alive = false;
+        victim.deaths += 1;
+        victim.eliminatedBy = attacker.id;
+        attacker.kills += 1;
+      }
+      st.lastHit = {
+        id: `${now.toString(36)}-${myId.slice(-4)}-${++hostHitSeq}`,
+        attackerId: attacker.id, attackerName: attacker.name,
+        victimId: victim.id, victimName: victim.name,
+        zone: msg.zone, damage, weapon: msg.weapon, weaponName: w.name,
+        killed, at: now
+      };
+      const alive = st.players.filter((p) => p.alive);
+      if (alive.length <= 1) hostEndRound(alive[0] || null);
+      publishState();
+    }
+
+    // ============================================================
+    // 8. APLICAR ESTADO + INTERFAZ DE JUEGO
+    // ============================================================
+    function meInState(st) {
+      return st ? (st.players.find((p) => p.id === myId) || null) : null;
+    }
+
+    function getMyPlayer() {
+      if (sessionMode === 'practice') {
+        return { id: myId, name: sanitizeName(me.name), color: PLAYER_COLORS[0], hp: 100, alive: true, score: practice.kills, kills: practice.kills, deaths: 0 };
+      }
+      return meInState(currentState);
+    }
+
+    function getTargetPlayer() {
+      if (sessionMode === 'practice') {
+        return { id: 'dummy', name: 'BLANCO', color: PLAYER_COLORS[1], hp: practice.hp, alive: practice.hp > 0, score: 0, kills: 0 };
+      }
+      if (!currentState || !selectedTargetId) return null;
+      return currentState.players.find((p) => p.id === selectedTargetId && p.id !== myId) || null;
+    }
+
+    function resetLocalRoundLoadout() {
+      cancelReload();
+      ammoByWeapon = { pistol: WEAPONS.pistol.mag, shotgun: WEAPONS.shotgun.mag, sniper: WEAPONS.sniper.mag };
+      lastShotAt = 0;
+      lastZoneText = '-';
+      shots = 0;
+      hits = 0;
+      closeBoard();
+    }
+
+    function cancelReload() {
+      if (reloadTimer) { clearTimeout(reloadTimer); reloadTimer = null; }
+      isReloading = false;
+    }
+
+    function hurtFlashVisual() {
+      try {
+        hurtFlash.style.transition = 'none';
+        hurtFlash.style.opacity = '0.65';
+        requestAnimationFrame(() => {
+          hurtFlash.style.transition = 'opacity 220ms ease-out';
+          hurtFlash.style.opacity = '0';
+        });
+      } catch { /* ignore */ }
+      vibrate([120, 60, 120]);
+    }
+
+    function handleHitFeedback(hit) {
+      if (hit.attackerId === myId) {
+        lastZoneText = hit.zone;
+        crosshair.classList.add('hit');
+        setTimeout(() => crosshair.classList.remove('hit'), 190);
+        if (hit.killed) {
+          playTone(900, 220, 0.32, 'square', 0.3);
+          showToast(`¡BAJA! ${hit.victimName}`, '#00ff88', 1600);
+        } else {
+          playTone(1200, 640, 0.09, 'triangle', 0.28);
+          showToast(`-${hit.damage} HP · ${hit.zone}`, '#facc15');
+        }
+      } else if (hit.victimId === myId) {
+        hurtFlashVisual();
+        if (hit.killed) {
+          playTone(320, 40, 0.5, 'square', 0.38);
+        } else {
+          playTone(160, 50, 0.2, 'square', 0.36);
+          showToast(`-${hit.damage} HP · ${hit.zone}`, '#ff3b5c');
+        }
+      } else if (hit.killed) {
+        showToast(`${hit.attackerName} eliminó a ${hit.victimName}`, '#ff8a9d', 1600);
+      }
+      updateHUD();
+    }
+
+    function applyState(st) {
+      if (!inSession) return;
+      const prev = currentState;
+      const first = !prev;
+      currentState = st;
+      stopJoinRetries();
+
+      const meP = meInState(st);
+      const enteredPlaying = st.phase === 'playing' && (!prev || prev.phase !== 'playing' || prev.round !== st.round);
+      if (enteredPlaying) {
+        resetLocalRoundLoadout();
+        localRoundOverAt = 0;
+        if (!first && prev && (prev.round !== st.round || prev.phase !== 'playing')) {
+          showToast(`¡RONDA ${st.round}!`, '#00ff88', 1400);
+        }
+        playTone(520, 880, 0.14, 'triangle', 0.22);
+      }
+      if (st.phase === 'round_over') {
+        if (!prev || prev.phase !== 'round_over') localRoundOverAt = nowMs();
+        else if (!localRoundOverAt) localRoundOverAt = nowMs();
+      } else {
+        localRoundOverAt = 0;
+      }
+
+      // Auto-seleccionar objetivo si no hay uno vivo
+      const aliveEnemies = st.players.filter((p) => p.id !== myId && p.alive);
+      if (!selectedTargetId || !aliveEnemies.some((p) => p.id === selectedTargetId)) {
+        selectedTargetId = aliveEnemies.length ? aliveEnemies[0].id : null;
+      }
+
+      // Feedback de impactos (una sola vez por evento)
+      if (st.lastHit) {
+        if (!first && st.lastHit.id !== seenHitId) {
+          seenHitId = st.lastHit.id;
+          handleHitFeedback(st.lastHit);
+        } else if (first || !seenHitId) {
+          seenHitId = st.lastHit.id;
+        }
+      }
+
+      // Si el host me quitó por inactividad, vuelvo a pedir entrada
+      if (!meP) requestRejoinIfNeeded();
+
+      renderFromState();
+    }
+
+    function renderFromState() {
+      updateHUD();
+      renderLists(false);
+      updateOverlays();
+      if (boardModal.classList.contains('show')) renderBoard();
+    }
+
+    // ---------- HUD ----------
+    function updateHUD() {
+      const w = WEAPONS[currentWeaponKey];
+      const practiceOn = sessionMode === 'practice';
+      const st = currentState;
+      const meP = getMyPlayer();
+      const target = getTargetPlayer();
+
+      $('myNameLbl').textContent = meP ? meP.name : sanitizeName(me.name);
+      const myHpVal = practiceOn ? 100 : (meP ? meP.hp : 0);
+      const enemyHpVal = practiceOn ? practice.hp : (target ? target.hp : 0);
+
+      $('myHpText').textContent = practiceOn ? '∞' : String(myHpVal);
+      $('targetLbl').textContent = target ? target.name : '—';
+      $('enemyHpText').textContent = target ? String(enemyHpVal) : '—';
+
+      const setBar = (id, hp, hasTarget) => {
+        const el = $(id);
+        el.style.width = `${clamp(hp, 0, 100)}%`;
+        if (hasTarget) el.style.background = hp > 50 ? '#00ff88' : hp > 20 ? '#facc15' : '#ff2e4c';
+        else el.style.background = '#475569';
+      };
+      setBar('myHpFill', practiceOn ? 100 : myHpVal, true);
+      setBar('enemyHpFill', enemyHpVal, !!target && enemyHpVal > 0);
+
+      $('ammoText').textContent = isReloading ? '...' : `${ammoByWeapon[currentWeaponKey]}/${w.mag}`;
+      $('shotsCount').textContent = shots;
+      $('hitsCount').textContent = hits;
+      $('lastZone').textContent = lastZoneText || '-';
+      crosshair.style.width = `${w.crosshair}px`;
+      crosshair.style.height = `${w.crosshair}px`;
+
+      const roundLbl = $('roundLbl'), phaseLbl = $('phaseLbl');
+      if (practiceOn) {
+        roundLbl.textContent = 'PRÁCTICA';
+        phaseLbl.textContent = 'MODO LIBRE';
+        phaseLbl.style.color = '#22d3ee';
+      } else if (!inSession || !st) {
+        roundLbl.textContent = 'SALA';
+        phaseLbl.textContent = 'CONECTANDO…';
+        phaseLbl.style.color = '#facc15';
+      } else {
+        roundLbl.textContent = st.phase === 'waiting' ? 'SALA' : `RONDA ${st.round}`;
+        phaseLbl.textContent = st.phase === 'playing'
+          ? `EN CURSO · ${st.players.length} JUG`
+          : st.phase === 'round_over' ? 'FIN DE RONDA' : 'ESPERANDO';
+        phaseLbl.style.color = st.phase === 'playing' ? '#00ff88' : st.phase === 'round_over' ? '#facc15' : '#94a3b8';
+      }
+
+      const canPlay = practiceOn || (!!st && st.phase === 'playing' && !!meP && meP.alive && !!target);
+      btnFire.disabled = !canPlay;
+      btnReload.disabled = !canPlay;
+      btnReset.style.display = practiceOn ? '' : 'none';
+    }
+
+    // ---------- Listas (objetivos + tira de puntajes) ----------
+    function listsSignature() {
+      if (sessionMode === 'practice') return `practice|${practice.hp}|${practice.kills}`;
+      const st = currentState;
+      if (!st) return 'none';
+      return `${st.phase}|${st.round}|${selectedTargetId}|` + st.players.map((p) => `${p.id}:${p.name}:${p.color}:${p.hp}:${p.alive ? 1 : 0}:${p.score}:${p.kills}:${p.deaths}`).join(',');
+    }
+
+    function renderLists(force) {
+      const sig = listsSignature();
+      if (!force && sig === lastStateSig) return;
+      lastStateSig = sig;
+
+      if (sessionMode === 'practice') {
+        targetsEl.innerHTML = `<button type="button" class="target-chip active" data-id="dummy" style="--pc:${PLAYER_COLORS[1]}">
+          <span class="dot"></span><span class="tname">BLANCO</span><span class="thp">${clamp(practice.hp, 0, 100)}</span>
+          <span class="tbar"><i style="width:${clamp(practice.hp, 0, 100)}%"></i></span></button>`;
+        scoreStrip.innerHTML = '';
+        return;
+      }
+      const st = currentState;
+      if (!st || !inSession) { targetsEl.innerHTML = ''; scoreStrip.innerHTML = ''; return; }
+
+      const others = st.players.filter((p) => p.id !== myId);
+      if (st.phase === 'waiting' || others.length === 0) {
+        targetsEl.innerHTML = `<div class="target-note">${st.phase === 'waiting'
+          ? 'Comparte el código de sala: la ronda empieza con 2 o más jugadores.'
+          : 'Sin rivales disponibles.'}</div>`;
+      } else {
+        targetsEl.innerHTML = others.map((p) => {
+          const active = p.id === selectedTargetId && p.alive;
+          const hp = clamp(p.hp, 0, 100);
+          return `<button type="button" class="target-chip${active ? ' active' : ''}${p.alive ? '' : ' dead'}" data-id="${esc(p.id)}" style="--pc:${esc(p.color)}" title="${esc(p.name)} · ${hp} HP">
+            <span class="dot"></span><span class="tname">${esc(p.name)}</span><span class="thp">${p.alive ? hp : '✕'}</span>
+            <span class="tbar"><i style="width:${hp}%"></i></span></button>`;
+        }).join('');
+      }
+
+      scoreStrip.innerHTML = st.players.map((p) => {
+        const isMe = p.id === myId;
+        const dead = !p.alive && st.phase !== 'waiting';
+        const title = `${p.name} — ${p.score} pts (rondas ganadas), ${p.kills} bajas`;
+        return `<span class="score-chip${isMe ? ' me' : ''}${dead ? ' dead' : ''}" style="--pc:${esc(p.color)}" title="${esc(title)}">
+          <span class="dot"></span><span class="sname">${esc(p.name)}</span><b>${p.score}</b></span>`;
+      }).join('');
+    }
+
+    // ---------- Tabla de posiciones ----------
+    function renderBoard() {
+      const body = $('boardBody'), foot = $('boardFoot');
+      if (sessionMode === 'practice') {
+        body.innerHTML = `<div class="board-row head"><span>#</span><span>JUGADOR</span><span class="num">BAJAS</span><span class="num">HITS</span><span style="text-align:right">MODO</span></div>
+          <div class="board-row me"><span class="brank">1</span><span class="bname"><span class="dot" style="--pc:${PLAYER_COLORS[0]}"></span><span class="txt">${esc(sanitizeName(me.name))}</span></span><span class="num pts">${practice.kills}</span><span class="num">${hits}</span><span class="st alive">PRÁCTICA</span></div>`;
+        foot.textContent = `Puntería: ${fmtPct(hits, shots)}% (${hits}/${shots}) · El blanco se regenera al eliminarlo.`;
+        return;
+      }
+      const st = currentState;
+      if (!st) { body.innerHTML = ''; foot.textContent = 'Conectando…'; return; }
+      const ranked = [...st.players].sort((a, b) => (b.score - a.score) || (b.kills - a.kills) || (a.deaths - b.deaths) || a.name.localeCompare(b.name));
+      const head = `<div class="board-row head"><span>#</span><span>JUGADOR</span><span class="num">PTS</span><span class="num">BAJAS</span><span style="text-align:right">ESTADO</span></div>`;
+      const rows = ranked.map((p, i) => {
+        const isMe = p.id === myId;
+        const status = st.phase === 'waiting' ? 'ESPERANDO' : (p.alive ? 'VIVO' : 'ELIMINADO');
+        const stCls = st.phase === 'waiting' ? 'wait' : (p.alive ? 'alive' : 'dead');
+        return `<div class="board-row${isMe ? ' me' : ''}">
+          <span class="brank">${i + 1}</span>
+          <span class="bname"><span class="dot" style="--pc:${esc(p.color)}"></span><span class="txt">${esc(p.name)}${isMe ? ' (tú)' : ''}</span></span>
+          <span class="num pts">${p.score}</span><span class="num">${p.kills}</span>
+          <span class="st ${stCls}">${status}</span></div>`;
+      }).join('');
+      body.innerHTML = head + rows;
+      foot.textContent = `Sala ${roomCode} · Ronda ${st.round} · PTS = rondas ganadas · BAJAS = eliminaciones · Tu puntería: ${fmtPct(hits, shots)}% (${hits}/${shots})`;
+    }
+    function openBoard() { if (!inSession) return; renderBoard(); boardModal.classList.add('show'); }
+    function closeBoard() { boardModal.classList.remove('show'); }
+
+    // ---------- Overlays ----------
+    function hideRoundOverlay() {
+      roundOverlay.classList.remove('show', 'win', 'lose', 'wait');
+    }
+    function hideWaitOverlay() {
+      waitOverlay.classList.remove('show');
+    }
+    function hideOverlays() {
+      hideRoundOverlay();
+      hideWaitOverlay();
+      closeBoard();
+    }
+
+    function buildMiniBoard(st) {
+      const ranked = [...st.players].sort((a, b) => (b.score - a.score) || (b.kills - a.kills) || (a.deaths - b.deaths) || a.name.localeCompare(b.name));
+      return ranked.map((p, i) => {
+        const isMe = p.id === myId;
+        return `<div class="mini-row${isMe ? ' me' : ''}${p.alive ? '' : ' dead'}">
+          <span class="rank">${i + 1}</span>
+          <span class="mname"><span class="dot" style="--pc:${esc(p.color)}"></span><span class="txt">${esc(p.name)}${isMe ? ' (tú)' : ''}</span></span>
+          <span class="mpts">${p.score} PTS · ${p.kills} K</span></div>`;
+      }).join('');
+    }
+
+    function renderRoundResults(st, meP) {
+      const win = !!st.winnerId && st.winnerId === myId;
+      roundOverlay.classList.remove('win', 'lose', 'wait');
+      roundOverlay.classList.add(win ? 'win' : 'lose', 'show');
+      $('roundKicker').textContent = `RONDA ${st.round} · FIN DE RONDA`;
+      $('roundTitle').textContent = win ? '¡VICTORIA!' : (st.winnerId ? 'FIN DE RONDA' : 'RONDA EMPATADA');
+      let reason;
+      if (st.winnerName) {
+        reason = win ? `¡Eres el último en pie! Ganaste la ronda ${st.round}.` : `${st.winnerName} es el último en pie y gana la ronda ${st.round}.`;
+      } else {
+        reason = 'Nadie quedó en pie en esta ronda.';
+      }
+      if (meP && !meP.alive) {
+        const killer = st.players.find((p) => p.id === meP.eliminatedBy);
+        if (killer) reason += ` Te eliminó ${killer.name}.`;
+      }
+      $('roundReason').textContent = reason;
+      $('roundBoard').innerHTML = buildMiniBoard(st);
+      const btn = $('btnNextRound');
+      btn.style.display = '';
+      btn.disabled = false;
+      btn.textContent = 'SIGUIENTE RONDA';
+      updateCountdown();
+    }
+
+    function renderEliminated(st, meP) {
+      roundOverlay.classList.remove('win', 'wait');
+      roundOverlay.classList.add('lose', 'show');
+      $('roundKicker').textContent = `RONDA ${st.round}`;
+      $('roundTitle').textContent = 'ELIMINADO';
+      const killer = st.players.find((p) => p.id === meP.eliminatedBy);
+      $('roundReason').textContent = (killer ? `Te eliminó ${killer.name}. ` : '') + 'Estás fuera de esta ronda. Espera a que termine o mira la tabla.';
+      $('roundBoard').innerHTML = buildMiniBoard(st);
+      $('btnNextRound').style.display = 'none';
+      $('roundCountdown').textContent = '';
+    }
+
+    function updateCountdown() {
+      if (sessionMode === 'practice' || !currentState || currentState.phase !== 'round_over') return;
+      if (!roundOverlay.classList.contains('show')) return;
+      const el = $('roundCountdown');
+      if (!localRoundOverAt) localRoundOverAt = nowMs();
+      const remaining = Math.max(0, Math.ceil((TIMING.autoNext - (nowMs() - localRoundOverAt)) / 1000));
+      el.textContent = remaining > 0 ? `Siguiente ronda automática en ${remaining} s` : 'Iniciando siguiente ronda…';
+    }
+
+    function updateOverlays() {
+      if (!inSession) { hideOverlays(); return; }
+      if (sessionMode === 'practice') { hideWaitOverlay(); hideRoundOverlay(); return; }
+      const st = currentState;
+      const meP = meInState(st);
+
+      // Espera / conexión
+      if (st && st.phase === 'waiting') {
+        waitOverlay.classList.add('show');
+        $('waitKicker').textContent = `SALA ${roomCode}`;
+        $('waitTitle').textContent = 'ESPERANDO JUGADORES';
+        $('waitText').textContent = `Hay ${st.players.length} de ${MAX_PLAYERS} jugadores. Comparte el código "${roomCode}" y abre esta misma página en los otros dispositivos. La ronda empieza en cuanto entra el segundo jugador.`;
+        $('waitPlayers').innerHTML = st.players.map((p) => `<div class="mini-row${p.id === myId ? ' me' : ''}">
+          <span class="rank">•</span>
+          <span class="mname"><span class="dot" style="--pc:${esc(p.color)}"></span><span class="txt">${esc(p.name)}${p.id === myId ? ' (tú)' : ''}</span></span>
+          <span class="mpts">LISTO</span></div>`).join('');
+      } else if (!st || !meP) {
+        waitOverlay.classList.add('show');
+        $('waitKicker').textContent = `SALA ${roomCode}`;
+        $('waitTitle').textContent = 'CONECTANDO…';
+        $('waitText').textContent = 'Sincronizando con la sala. Si se queda aquí, pulsa SALIR AL LOBBY y vuelve a entrar.';
+        $('waitPlayers').innerHTML = '';
+      } else {
+        waitOverlay.classList.remove('show');
+      }
+
+      // Fin de ronda / eliminado
+      if (!st || !meP) { hideRoundOverlay(); return; }
+      if (st.phase === 'round_over') renderRoundResults(st, meP);
+      else if (st.phase === 'playing' && !meP.alive) renderEliminated(st, meP);
+      else hideRoundOverlay();
+    }
+
+    function setNetBadge(text, color) {
+      const el = $('netBadge');
+      el.textContent = text;
+      el.style.color = color || '#facc15';
+      el.title = text;
+    }
+
+    // ============================================================
+    // 9. DISPARO, RECARGA, ARMAS Y PRÁCTICA
+    // ============================================================
+    function canActNow() {
+      if (!inSession || joinBusy) return false;
+      if (sessionMode === 'practice') return true;
+      const st = currentState;
+      if (!st || st.phase !== 'playing') return false;
+      const meP = meInState(st);
+      return !!(meP && meP.alive);
+    }
+
+    function selectWeapon(key) {
+      if (!WEAPONS[key] || !inSession) return;
+      if (currentWeaponKey === key) return;
+      cancelReload();
+      currentWeaponKey = key;
+      document.querySelectorAll('.w-btn').forEach((b) => b.classList.toggle('active', b.dataset.w === key));
+      lastShotAt = 0;
+      playTone(500, 650, 0.05, 'triangle', 0.12);
+      updateHUD();
+      redrawOverlay();
+    }
+
     function reload() {
-      if (isReloading || ammo === WEAPONS[currentWeaponKey].mag) return;
+      if (!canActNow() || isReloading) return;
+      const w = WEAPONS[currentWeaponKey];
+      if (ammoByWeapon[currentWeaponKey] >= w.mag) return;
       isReloading = true;
-      updateHUD('Recargando...');
+      const weaponAtStart = currentWeaponKey;
+      updateHUD();
       playTone(400, 700, 0.2, 'triangle', 0.2);
-      setTimeout(() => {
-        ammo = WEAPONS[currentWeaponKey].mag;
+      if (reloadTimer) clearTimeout(reloadTimer);
+      reloadTimer = setTimeout(() => {
+        reloadTimer = null;
+        if (!inSession) { isReloading = false; return; }
+        if (currentWeaponKey !== weaponAtStart) { isReloading = false; updateHUD(); return; }
         isReloading = false;
+        ammoByWeapon[currentWeaponKey] = WEAPONS[currentWeaponKey].mag;
         playTone(700, 950, 0.12, 'triangle', 0.25);
         showToast('ARMA RECARGADA', '#00ff88');
-        updateHUD('-');
+        updateHUD();
       }, 900);
     }
 
     function fire() {
-      if (roundOver || isReloading) return;
-      if (ammo <= 0) {
-        showToast('¡SIN BALAS! RECARGA', '#facc15');
+      if (!inSession || joinBusy) return;
+      if (sessionMode === 'practice') {
+        if (practice.hp <= 0) { showToast('BLANCO DERROTADO · espera…', '#facc15', 600); return; }
+      } else {
+        const st = currentState;
+        if (!st || st.phase !== 'playing') return;
+        const meP = meInState(st);
+        if (!meP || !meP.alive) return;
+        const target = st.players.find((p) => p.id === selectedTargetId && p.id !== myId && p.alive);
+        if (!target) { showToast('SIN OBJETIVO', '#facc15', 800); return; }
+      }
+
+      const now = nowMs();
+      const w = WEAPONS[currentWeaponKey];
+      if (isReloading) return;
+      if (now - lastShotAt < w.cooldown) return;
+      if (ammoByWeapon[currentWeaponKey] <= 0) {
+        showToast('¡SIN BALAS! RECARGA', '#facc15', 900);
         playTone(150, 120, 0.08, 'square', 0.2);
         return;
       }
 
-      const w = WEAPONS[currentWeaponKey];
-      ammo--;
+      lastShotAt = now;
+      ammoByWeapon[currentWeaponKey]--;
       shots++;
       playTone(w.freq[0], w.freq[1], w.dur, 'sawtooth', 0.35);
-      if (navigator.vibrate) navigator.vibrate(50);
+      vibrate(50);
+      flashScreen(flash, 0.32, 90);
 
-      flash.style.opacity = '0.35';
-      setTimeout(() => flash.style.opacity = '0', 60);
-
+      const fresh = hasFreshPose();
       const hit = checkHit();
       if (hit) {
         hits++;
-        enemyHp = Math.max(0, enemyHp - hit.damage);
-        crosshair.classList.add('hit');
-        setTimeout(() => crosshair.classList.remove('hit'), 180);
-
-        const isKill = enemyHp === 0;
-        playTone(isKill ? 900 : 1200, isKill ? 200 : 600, isKill ? 0.35 : 0.08, isKill ? 'square' : 'triangle', 0.3);
-
-        const targetRole = myRole === 'J1' ? 'J2' : 'J1';
-        sendEvent({ type: 'HIT', target: targetRole, zone: hit.zone, damage: hit.damage, weapon: w.name });
-
-        if (isKill) {
-          roundOver = true;
-          score[myRole]++;
-          document.getElementById('winReason').textContent = `Baja confirmada (${w.name}) en ${hit.zone}`;
-          winOverlay.style.display = 'flex';
+        lastZoneText = hit.zone;
+        if (sessionMode === 'practice') {
+          practice.hp = Math.max(0, practice.hp - hit.damage);
+          crosshair.classList.add('hit');
+          setTimeout(() => crosshair.classList.remove('hit'), 190);
+          if (practice.hp <= 0) {
+            practice.kills++;
+            playTone(900, 220, 0.32, 'square', 0.3);
+            showToast(`¡BLANCO ELIMINADO! (${hit.zone})`, '#00ff88', 1400);
+            setTimeout(() => {
+              if (sessionMode === 'practice' && practice.hp <= 0) {
+                practice.hp = 100;
+                renderLists(true);
+                updateHUD();
+                showToast('BLANCO REGENERADO', '#22d3ee', 900);
+              }
+            }, 900);
+          } else {
+            playTone(1200, 640, 0.09, 'triangle', 0.28);
+            showToast(`-${hit.damage} HP · ${hit.zone}`, '#facc15', 900);
+          }
+          renderLists(true);
         } else {
-          showToast(`-${hit.damage} HP • ${hit.zone}`, '#facc15');
+          // El daño real lo aplica y confirma el host (STATE con lastHit)
+          crosshair.classList.add('hit');
+          setTimeout(() => crosshair.classList.remove('hit'), 160);
+          const req = { from: myId, type: 'HIT_REQ', targetId: selectedTargetId, weapon: currentWeaponKey, zone: hit.zone, damage: hit.damage };
+          // El servidor LAN no reenvía los mensajes al propio emisor: el host procesa su impacto directamente.
+          if (amHost) hostOnHitRequest(req);
+          else transportSend(req);
         }
-        updateHUD(hit.zone);
       } else {
-        showToast('FALLASTE', '#94a3b8');
-        updateHUD('Ninguna');
+        lastZoneText = fresh ? 'FALLO' : 'SIN DETECCIÓN';
+        showToast(fresh ? 'FALLASTE' : 'SIN DETECCIÓN DE POSE', '#94a3b8', 800);
+      }
+      updateHUD();
+    }
+
+    function resetPractice() {
+      if (sessionMode !== 'practice') return;
+      cancelReload();
+      practice = { hp: 100, kills: 0 };
+      ammoByWeapon = { pistol: WEAPONS.pistol.mag, shotgun: WEAPONS.shotgun.mag, sniper: WEAPONS.sniper.mag };
+      shots = 0; hits = 0; lastShotAt = 0; lastZoneText = '-';
+      renderLists(true);
+      updateHUD();
+      showToast('PRÁCTICA REINICIADA', '#22d3ee');
+    }
+
+    // ============================================================
+    // 10. CONEXIÓN, SESIÓN Y TRANSPORTE
+    // ============================================================
+    async function requestWakeLock() {
+      try {
+        if (navigator.wakeLock && document.visibilityState === 'visible') {
+          wakeLock = await navigator.wakeLock.request('screen');
+          if (wakeLock) wakeLock.addEventListener('release', () => { wakeLock = null; });
+        }
+      } catch { /* no soportado o denegado */ }
+    }
+    function releaseWakeLock() {
+      try { if (wakeLock) { const w = wakeLock; wakeLock = null; w.release().catch(() => {}); } } catch { /* ignore */ }
+    }
+
+    function setNetConnectedBadge() {
+      if (sessionMode === 'online') setNetBadge('● ONLINE', '#00ff88');
+      else if (sessionMode === 'local') setNetBadge(`● ${roomCode.slice(0, 9)}`, '#00ff88');
+      else setNetBadge('◎ PRÁCTICA', '#22d3ee');
+    }
+
+    function handleTransportStatus(status) {
+      if (!inSession) return;
+      if (status === 'connected') {
+        setNetConnectedBadge();
+      } else if (status === 'reconnecting') {
+        setNetBadge('● RECONECTANDO', '#facc15');
+        showToast('Conexión perdida · reconectando…', '#facc15', 1400);
+      } else {
+        setNetBadge('● SIN CONEXIÓN', '#ff3b5c');
       }
     }
 
-    // --- Eventos ---
-    document.querySelectorAll('.w-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.w-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        currentWeaponKey = btn.dataset.w;
-        ammo = WEAPONS[currentWeaponKey].mag;
-        isReloading = false;
-        showToast(WEAPONS[currentWeaponKey].name.toUpperCase(), '#00ff88');
-        updateHUD('-');
-      });
+    function handleTransportReconnected() {
+      if (!inSession || !isNetwork()) return;
+      setNetConnectedBadge();
+      if (amHost && hostState) {
+        const newEpoch = Math.max(currentTuple.epoch | 0, hostState.epoch | 0, currentState ? currentState.epoch | 0 : 0) + 1;
+        currentTuple = { epoch: newEpoch, hostId: myId };
+        hostState.epoch = newEpoch;
+        hostState.hostId = myId;
+        transportSend({ type: 'HOST_CLAIM', from: myId, epoch: newEpoch, hostId: myId });
+        publishState();
+      } else {
+        lastRejoinSentAt = nowMs();
+        sendJoinRoom();
+        transportSend({ type: 'PING', name: me.name });
+      }
+    }
+
+    function handleTransportFatal(err) {
+      if (!inSession) return;
+      rejectSession((err && err.message) ? err.message : 'Se perdió la conexión con la sala.');
+    }
+
+    function transportHandlers() {
+      return {
+        onMessage: handleMessage,
+        onStatus: handleTransportStatus,
+        onReconnected: handleTransportReconnected,
+        onFatal: handleTransportFatal
+      };
+    }
+
+    async function beginSession(mode) {
+      inSession = true;
+      sessionMode = mode;
+      amHost = false;
+      hostState = null;
+      currentState = null;
+      currentTuple = { epoch: 0, hostId: '' };
+      hostLastHeard = 0;
+      joinStartedAt = 0;
+      joinRejected = false;
+      selectedTargetId = null;
+      seenHitId = null;
+      lastStateSig = '';
+      localRoundOverAt = 0;
+      autoNextMs = TIMING.autoNext;
+      lastRejoinSentAt = 0;
+      peers.clear(); presence.clear(); hostArchive.clear(); hostLastHitAt.clear();
+      shots = 0; hits = 0; lastShotAt = 0; lastZoneText = '-';
+      cancelReload();
+      ammoByWeapon = { pistol: WEAPONS.pistol.mag, shotgun: WEAPONS.shotgun.mag, sniper: WEAPONS.sniper.mag };
+      practice = { hp: 100, kills: 0 };
+      currentWeaponKey = 'pistol';
+      document.querySelectorAll('.w-btn').forEach((b) => b.classList.toggle('active', b.dataset.w === 'pistol'));
+      closeBoard();
+      hideOverlays();
+      document.body.classList.add('in-game');
+      requestWakeLock();
+      renderLists(true);
+
+      if (mode === 'practice') {
+        setNetBadge('◎ PRÁCTICA', '#22d3ee');
+        hideWaitOverlay();
+        hideRoundOverlay();
+        updateHUD();
+        showToast('MODO PRÁCTICA · apunta y dispara', '#22d3ee', 1800);
+        return;
+      }
+
+      // El transporte ya está conectado cuando beginSession se ejecuta: mostrar estado real.
+      setNetConnectedBadge();
+      updateHUD();
+      updateOverlays(); // mostrará "CONECTANDO…"
+      startSessionTicker();
+      if (countdownTimer) clearInterval(countdownTimer);
+      countdownTimer = setInterval(updateCountdown, 250);
+
+      joinStartedAt = nowMs();
+      sendJoinRoom();
+      transportSend({ type: 'PING', name: me.name });
+      stopJoinRetries();
+      let tries = 0;
+      joinTimer = setInterval(() => {
+        if (!isNetwork() || !inSession || joinRejected || currentState) { stopJoinRetries(); return; }
+        tries++;
+        if (tries > 10) { stopJoinRetries(); return; }
+        sendJoinRoom();
+      }, TIMING.joinRetry);
+    }
+
+    function leaveSession(reason = '') {
+      if (inSession) {
+        const wasNetwork = isNetwork();
+        if (wasNetwork) { try { transportSend({ type: 'LEAVE', from: myId }); } catch { /* ignore */ } }
+        inSession = false;
+        if (transport) { try { transport.disconnect(); } catch { /* ignore */ } }
+        transport = null;
+        stopJoinRetries();
+        stopHostLoop();
+        stopSessionTicker();
+        clearAutoNext();
+        if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
+        cancelReload();
+        amHost = false;
+        hostState = null;
+        currentState = null;
+        currentTuple = { epoch: 0, hostId: '' };
+        peers.clear(); presence.clear(); hostArchive.clear(); hostLastHitAt.clear();
+        selectedTargetId = null; seenHitId = null; lastStateSig = '';
+        localRoundOverAt = 0; joinRejected = false; joinStartedAt = 0;
+        sessionMode = null;
+        closeBoard();
+        hideOverlays();
+        document.body.classList.remove('in-game');
+        releaseWakeLock();
+        stopCamera();
+        try { hurtFlash.style.opacity = '0'; flash.style.opacity = '0'; } catch { /* ignore */ }
+        clearTimeout(toastTimer);
+        toast.classList.remove('show');
+      }
+      lobby.classList.remove('hidden');
+      btnJoin.disabled = false;
+      btnJoin.textContent = 'ENTRAR A LA PARTIDA';
+      joinBusy = false;
+      refreshLobbyStatus(reason, reason ? 'err' : '');
+      probeRelay().then((ok) => {
+        relayProbed = true;
+        const changed = ok !== relayAvailable;
+        relayAvailable = ok;
+        if (changed || reason) refreshLobbyStatus(reason, reason ? 'err' : '');
+      }).catch(() => {});
+    }
+
+    function rejectSession(message) {
+      leaveSession(message || 'No se pudo entrar en la sala.');
+      setLobbyStatus(message || 'No se pudo entrar en la sala.', 'err');
+    }
+
+    // ============================================================
+    // 11. LOBBY, CONFIGURACIÓN Y ENTRADA A LA PARTIDA
+    // ============================================================
+    function setLobbyStatus(text, cls = '') {
+      connStatus.textContent = text || '';
+      connStatus.className = 'status' + (cls ? ' ' + cls : '');
+    }
+
+    function modeLabel(mode) {
+      return mode === 'local' ? 'Red local (LAN)' : mode === 'online' ? 'En línea (Supabase)' : 'Práctica (1 jugador)';
+    }
+    function aiStatusLabel() {
+      if (poseStatus === 'ready') return NO_POSE ? 'IA simulada (debug)' : 'IA de pose lista';
+      if (poseStatus === 'error') return 'IA de pose NO disponible';
+      if (poseStatus === 'loading') return 'Cargando IA de pose…';
+      return 'IA de pose en espera';
+    }
+
+    function refreshLobbyStatus(overrideText = '', overrideCls = '') {
+      if (overrideText) { setLobbyStatus(overrideText, overrideCls || ''); return; }
+      if (joinBusy) return;
+      const requested = $('modeSelect').value;
+      if (!relayProbed && (requested === 'auto' || requested === 'local')) {
+        setLobbyStatus('Comprobando conexión…', '');
+        return;
+      }
+      const mode = resolveMode(requested);
+      const cfg = getSupabaseConfig();
+      const parts = [];
+      if (requested === 'auto') parts.push(`Modo automático → ${modeLabel(mode)}.`);
+      if (mode === 'local') {
+        if (relayAvailable) parts.push('Servidor LAN detectado.');
+        else parts.push('Servidor LAN no detectado: ejecuta iniciar-servidor.bat y abre la URL que muestra.');
+      } else if (mode === 'online') {
+        if (cfg) parts.push(cfg.source === 'config' ? 'Supabase configurado en config.js.' : 'Supabase configurado en este dispositivo.');
+        else parts.push('Falta configurar Supabase (URL + clave anon) en "Configurar modo online" o en config.js.');
+      } else {
+        parts.push('Práctica local: 1 jugador, sin red. Apunta y dispara al blanco.');
+      }
+      parts.push(aiStatusLabel() + '.');
+      const bad = (mode === 'local' && !relayAvailable) || (mode === 'online' && !cfg) || poseStatus === 'error';
+      setLobbyStatus(parts.join(' '), bad ? 'warn' : '');
+    }
+
+    function fillSupaInputs() {
+      const cfg = getSupabaseConfig();
+      $('supaUrl').value = cfg ? cfg.url : '';
+      $('supaKey').value = cfg ? cfg.key : '';
+      const st = $('supaStatus');
+      st.style.color = '';
+      const c = window.APP_CONFIG || {};
+      if (cfg) st.textContent = cfg.source === 'config'
+        ? 'Usando los valores de config.js. Si guardas aquí, se usarán los de este dispositivo.'
+        : 'Configuración guardada en este dispositivo.';
+      else if (cleanSupaUrl(c.SUPABASE_URL) || cleanSupaKey(c.SUPABASE_ANON_KEY)) st.textContent = 'config.js tiene valores incompletos o de ejemplo. Corrígelos o guárdalos aquí.';
+      else st.textContent = 'Sin configurar. El modo online no funcionará hasta guardar una URL y una clave válidas.';
+    }
+
+    async function joinGame() {
+      if (joinBusy || inSession) return;
+      initAudio();
+      const name = sanitizeName($('nameInput').value, 'Jugador');
+      const room = normalizeRoom($('roomInput').value);
+      const requested = $('modeSelect').value;
+      me.name = name;
+      roomCode = room;
+      $('nameInput').value = name;
+      $('roomInput').value = room;
+
+      joinBusy = true;
+      btnJoin.disabled = true;
+      btnJoin.textContent = 'COMPROBANDO…';
+      setLobbyStatus('Comprobando conexión…', '');
+
+      try {
+        if (requested === 'auto' || requested === 'local') { relayAvailable = await probeRelay(); relayProbed = true; }
+        const mode = resolveMode(requested);
+        const selectedMode = $('modeSelect').value;
+
+        if (selectedMode === 'local' && !relayAvailable) {
+          throw new Error('No se encontró el servidor local. Ejecuta iniciar-servidor.bat y abre la página desde http://localhost:8080 (o https://IP:8443 en móviles).');
+        }
+        if (mode === 'online' && !getSupabaseConfig()) {
+          $('supabaseDetails').open = true;
+          throw new Error('Falta configurar Supabase (URL + clave anon). Abre "Configurar modo online" o edita config.js.');
+        }
+
+        btnJoin.textContent = 'CARGANDO CÁMARA E IA…';
+        setLobbyStatus('Iniciando cámara y motor de IA…', '');
+        await Promise.all([startCamera(), ensurePose()]);
+
+        const cfg = mode === 'online' ? getSupabaseConfig() : null;
+        if (mode === 'local') {
+          btnJoin.textContent = 'CONECTANDO…';
+          setLobbyStatus('Conectando con el servidor local…', '');
+          transport = createLocalTransport(room, transportHandlers());
+          await transport.connect();
+        } else if (mode === 'online') {
+          btnJoin.textContent = 'CONECTANDO…';
+          setLobbyStatus('Conectando con Supabase Realtime…', '');
+          await loadSupabaseLib();
+          transport = createSupabaseTransport(room, cfg, transportHandlers());
+          await transport.connect();
+        }
+
+        lobby.classList.add('hidden');
+        setLobbyStatus('', '');
+        joinBusy = false;
+        btnJoin.disabled = false;
+        btnJoin.textContent = 'ENTRAR A LA PARTIDA';
+        await beginSession(mode);
+      } catch (err) {
+        joinBusy = false;
+        btnJoin.disabled = false;
+        btnJoin.textContent = 'ENTRAR A LA PARTIDA';
+        try { if (transport) transport.disconnect(); } catch { /* ignore */ }
+        transport = null;
+        inSession = false;
+        sessionMode = null;
+        stopJoinRetries(); stopHostLoop(); stopSessionTicker(); clearAutoNext();
+        if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
+        stopCamera();
+        document.body.classList.remove('in-game');
+        hideOverlays();
+        lobby.classList.remove('hidden');
+        const msg = (err && err.message) ? err.message : String(err || 'Error desconocido');
+        setLobbyStatus(msg, 'err');
+      }
+    }
+
+    // ============================================================
+    // 12. EVENTOS DE INTERFAZ
+    // ============================================================
+    document.querySelectorAll('.w-btn').forEach((btn) => {
+      btn.addEventListener('click', () => selectWeapon(btn.dataset.w));
     });
 
-    document.getElementById('btnJoin').addEventListener('click', async () => {
-      initAudio();
-      const room = document.getElementById('roomInput').value;
-      const role = document.getElementById('playerRole').value;
-      try {
-        await startCamera();
-        connectRoom(room, role);
-        updateHUD('-');
-        document.getElementById('lobby').style.display = 'none';
-      } catch (err) {
-        document.getElementById('connStatus').textContent = 'Error cámara: ' + err.message;
+    btnFire.addEventListener('click', fire);
+    btnReload.addEventListener('click', reload);
+    btnReset.addEventListener('click', resetPractice);
+    $('btnLeave').addEventListener('click', () => leaveSession());
+    $('btnWaitLeave').addEventListener('click', () => leaveSession());
+
+    $('btnBoard').addEventListener('click', () => {
+      if (boardModal.classList.contains('show')) closeBoard(); else openBoard();
+    });
+    $('btnBoardClose').addEventListener('click', closeBoard);
+    boardModal.addEventListener('click', (e) => { if (e.target === boardModal) closeBoard(); });
+
+    $('btnNextRound').addEventListener('click', () => {
+      if (!inSession || isNetwork() === false || !currentState || currentState.phase !== 'round_over') return;
+      if (amHost) {
+        hostStartRound();
+      } else {
+        const btn = $('btnNextRound');
+        if (btn.disabled) return;
+        btn.disabled = true;
+        btn.textContent = 'INICIANDO…';
+        transportSend({ type: 'NEXT_ROUND_REQ', from: myId });
+        setTimeout(() => {
+          if (inSession && currentState && currentState.phase === 'round_over') {
+            btn.disabled = false;
+            btn.textContent = 'SIGUIENTE RONDA';
+          }
+        }, 1500);
       }
     });
 
-    document.getElementById('btnFire').addEventListener('click', fire);
-    document.getElementById('btnReload').addEventListener('click', reload);
+    targetsEl.addEventListener('click', (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('.target-chip') : null;
+      if (!btn || sessionMode === 'practice' || !currentState) return;
+      if (currentState.phase !== 'playing') return;
+      const id = btn.dataset.id;
+      const p = currentState.players.find((x) => x.id === id && x.id !== myId && x.alive);
+      if (!p) return;
+      selectedTargetId = id;
+      renderLists(true);
+      updateHUD();
+      playTone(600, 720, 0.05, 'triangle', 0.12);
+    });
 
-    const triggerNextRound = () => {
-      startNextRound();
-      sendEvent({ type: 'NEXT_ROUND' });
-    };
-    document.getElementById('btnReset').addEventListener('click', triggerNextRound);
-    document.getElementById('btnNextRoundDead').addEventListener('click', triggerNextRound);
-    document.getElementById('btnNextRoundWin').addEventListener('click', triggerNextRound);
+    $('modeSelect').addEventListener('change', async () => {
+      const v = $('modeSelect').value;
+      if (v === 'online' && !getSupabaseConfig()) $('supabaseDetails').open = true;
+      if (v === 'auto' || v === 'local') { relayAvailable = await probeRelay(); relayProbed = true; }
+      refreshLobbyStatus();
+    });
+
+    $('btnSaveSupa').addEventListener('click', () => {
+      const url = cleanSupaUrl($('supaUrl').value);
+      const key = cleanSupaKey($('supaKey').value);
+      const st = $('supaStatus');
+      if (!isValidSupaUrl(url)) {
+        st.style.color = '#ff8a9d';
+        st.textContent = 'URL inválida. Debe empezar por https:// (ej.: https://tuproyecto.supabase.co).';
+        return;
+      }
+      if (!isValidSupaKey(key)) {
+        st.style.color = '#ff8a9d';
+        st.textContent = 'Clave inválida. Pega la clave anon/publishable completa, sin espacios.';
+        return;
+      }
+      safeStorageSet(STORAGE_KEY, JSON.stringify({ url, key }));
+      $('supaUrl').value = url;
+      $('supaKey').value = key;
+      st.style.color = '#00ff88';
+      st.textContent = 'Guardado en este dispositivo. Ya puedes entrar en modo online.';
+      refreshLobbyStatus();
+    });
+
+    $('btnClearSupa').addEventListener('click', () => {
+      safeStorageSet(STORAGE_KEY, null);
+      fillSupaInputs();
+      $('supaStatus').textContent = 'Configuración guardada borrada de este dispositivo.';
+      refreshLobbyStatus();
+    });
+
+    btnJoin.addEventListener('click', joinGame);
+    ['nameInput', 'roomInput'].forEach((id) => {
+      $(id).addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); if (!joinBusy) joinGame(); }
+      });
+    });
+
+    document.addEventListener('click', (e) => {
+      // Tras un clic con puntero, quitar el foco para que Espacio/R/1-2-3 funcionen como atajos.
+      if (!inSession || e.detail === 0) return;
+      const btn = e.target && e.target.closest ? e.target.closest('button') : null;
+      if (btn) { try { btn.blur(); } catch { /* ignore */ } }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (boardModal.classList.contains('show')) closeBoard();
+        return;
+      }
+      if (!inSession || boardModal.classList.contains('show')) return;
+      const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'BUTTON') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.code === 'Space') { e.preventDefault(); fire(); }
+      else if (e.code === 'KeyR') { e.preventDefault(); reload(); }
+      else if (e.code === 'Digit1') selectWeapon('pistol');
+      else if (e.code === 'Digit2') selectWeapon('shotgun');
+      else if (e.code === 'Digit3') selectWeapon('sniper');
+    });
+
+    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 200));
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && inSession) requestWakeLock();
+    });
+    window.addEventListener('pagehide', () => {
+      if (inSession && isNetwork()) {
+        try { transportSend({ type: 'LEAVE', from: myId }); } catch { /* ignore */ }
+      }
+    });
+
+    // ============================================================
+    // 13. ARRANQUE + HOOK DE DEPURACIÓN (?debug=1)
+    // ============================================================
+    if (DEBUG) {
+      window.__LT__ = {
+        snapshot() {
+          return {
+            inSession, sessionMode, roomCode, amHost, myId, name: me.name,
+            poseStatus, poseBase, cameraRunning, videoW: video.videoWidth, videoH: video.videoHeight, mirror: isMirrored,
+            state: currentState ? clone(currentState) : null,
+            hostState: hostState ? clone(hostState) : null,
+            tuple: { ...currentTuple }, selectedTargetId, shots, hits,
+            ammo: { ...ammoByWeapon }, weapon: currentWeaponKey, practice: { ...practice },
+            overlays: {
+              wait: waitOverlay.classList.contains('show'), round: roundOverlay.classList.contains('show'),
+              board: boardModal.classList.contains('show'), roundTitle: $('roundTitle').textContent,
+              roundReason: $('roundReason').textContent, countdown: $('roundCountdown').textContent,
+              waitTitle: $('waitTitle').textContent
+            },
+            lobbyVisible: !lobby.classList.contains('hidden'),
+            lobbyStatus: connStatus.textContent, lobbyStatusClass: connStatus.className,
+            netBadge: $('netBadge').textContent,
+            myHpText: $('myHpText').textContent, enemyHpText: $('enemyHpText').textContent,
+            targetLbl: $('targetLbl').textContent, ammoText: $('ammoText').textContent,
+            roundLbl: $('roundLbl').textContent, phaseLbl: $('phaseLbl').textContent,
+            myNameLbl: $('myNameLbl').textContent,
+            targetChipCount: targetsEl.querySelectorAll('.target-chip').length,
+            freshPose: hasFreshPose(), peers: peers.size,
+            hostLastHeardAge: hostLastHeard ? nowMs() - hostLastHeard : -1
+          };
+        },
+        injectAim(zone = 'CABEZA') {
+          const mk = (x, y, v = 1) => ({ x, y, z: 0, visibility: v });
+          const lm = Array.from({ length: 33 }, () => mk(0.02, 0.02, 0.05));
+          if (zone === 'CABEZA') {
+            lm[0] = mk(0.5, 0.5, 1);
+          } else if (zone === 'TORSO') {
+            lm[0] = mk(0.05, 0.4, 1);
+            lm[11] = mk(0.35, 0.42, 1); lm[12] = mk(0.65, 0.42, 1);
+            lm[23] = mk(0.35, 0.7, 1); lm[24] = mk(0.65, 0.7, 1);
+          } else if (zone === 'EXTREMIDAD') {
+            lm[0] = mk(0.05, 0.4, 1);
+            lm[13] = mk(0.5, 0.5, 1);
+          }
+          lastLandmarks = lm;
+          lastLandmarksAt = nowMs();
+          redrawOverlay();
+          return zone;
+        },
+        clearAim() { lastLandmarks = null; lastLandmarksAt = 0; redrawOverlay(); },
+        fire, reload, selectWeapon, resetPractice
+      };
+    }
+
+    $('nameInput').value = 'Jugador' + Math.floor(10 + Math.random() * 90);
+    resizeCanvas();
+    fillSupaInputs();
+    refreshLobbyStatus();
+    probeRelay().then((ok) => { relayProbed = true; relayAvailable = ok; if (!joinBusy) refreshLobbyStatus(); }).catch(() => { relayProbed = true; });
+    // Precargar el motor de IA para que al pulsar ENTRAR ya esté listo
+    ensurePose().catch(() => {});
+
   </script>
 </body>
 </html>
